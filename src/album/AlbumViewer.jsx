@@ -21,6 +21,8 @@ function StageImage({ sources, placeholder, alt }) {
           crossOrigin={placeholder.cors ? "anonymous" : undefined}
           alt=""
           aria-hidden="true"
+          fetchPriority="high"
+          decoding="async"
           onError={() => setPlaceholderFailed(true)}
         />
       )}
@@ -29,6 +31,7 @@ function StageImage({ sources, placeholder, alt }) {
         sources={sources}
         alt={alt}
         fetchPriority="high"
+        decoding="async"
         onLoad={() => setLoaded(true)}
       />
     </div>
@@ -38,7 +41,7 @@ function StageImage({ sources, placeholder, alt }) {
 // Trang link ảnh (khách quét QR ở máy chụp / nhân viên bấm "Link ảnh"), như Snapbox: ảnh lớn ở giữa,
 // dải ảnh nhỏ bên dưới — ảnh đã ghép khung, video tua nhanh rồi tới mọi ảnh gốc. "Lưu" đưa ảnh / video
 // đang xem vào thư viện ảnh của điện thoại, "Lưu tất cả" đưa cả album (xem save-to-phone.js).
-export function AlbumViewer({ token, booking }) {
+export function AlbumViewer({ token, booking, showWaiting }) {
   const toast = useToast();
   const [job, setJob] = useState(null);
   const composite = booking.composite ? getApiUrl(`/api/albums/${token}/composite`) : "";
@@ -118,6 +121,7 @@ export function AlbumViewer({ token, booking }) {
       if (!src || preloaded.current.has(src)) continue;
       preloaded.current.add(src);
       const image = new Image();
+      image.fetchPriority = "low";
       image.decoding = "async";
       image.src = src;
     }
@@ -202,7 +206,12 @@ export function AlbumViewer({ token, booking }) {
       : ready?.scope === scope
         ? ready.files.length > 1 ? `Bấm để lưu ${ready.files.length} mục` : "Bấm để lưu vào Ảnh"
         : idle;
-  if (!item) return null;
+  if (!item) return (
+    <div className="empty-state" role="status">
+      <strong>{showWaiting ? "Đang chờ ảnh từ máy chụp" : "Album chưa có ảnh"}</strong>
+      <p>Ảnh sẽ tự hiện tại đây khi máy chụp gửi xong.</p>
+    </div>
+  );
   const allCount = items.length;
   return (
     <section className="album-viewer" aria-label="Ảnh và video của bạn">

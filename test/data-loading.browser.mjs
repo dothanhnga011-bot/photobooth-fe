@@ -327,7 +327,55 @@ test("switching album tokens removes the previous ticket while the next album lo
   } finally { await f.context.close(); }
 });
 
-test("the album checks every 5 seconds while photos are still arriving, then calms down to once a minute", async () => {
+test("scanning before the first preview checks in one second and announces the album once media is available", async () => {
+  const album = { code: '333333', status: 'checked_in', photos: [], packageName: 'Fixture C' };
+  const f = await setup((item) => {
+    if (item.path.endsWith('/print')) return respond(item, null);
+    if (item.path.includes('/photos/')) return item.route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+    });
+    return respond(item, album);
+  }, { clock: true });
+  const polls = () => f.requests.filter((r) => r.path === '/api/albums/A').length;
+  try {
+    await f.page.evaluate(() => window.mount('album'));
+    await f.page.getByText('Ảnh sẽ tự xuất hiện tại đây khi bạn chụp xong.').waitFor();
+    assert.equal(polls(), 1);
+    album.status = 'completed';
+    await f.page.clock.runFor(1000);
+    await f.page.getByText('Đang chờ ảnh từ máy chụp').waitFor();
+    assert.equal(polls(), 2);
+    assert.equal(await f.page.getByText('Album của bạn đã sẵn sàng!').count(), 0);
+    album.photos = [{ id: 'p1', number: 1, kind: 'original', originalPending: true }];
+    await f.page.clock.runFor(1000);
+    await f.page.waitForFunction(() => document.querySelector('.album-viewer-main')?.naturalWidth > 0);
+    assert.equal(polls(), 3);
+    await f.page.getByText('Album của bạn đã sẵn sàng!').waitFor();
+    assert.equal(await f.page.getByText('Đang chờ ảnh từ máy chụp').count(), 0);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.context.close(); }
+});
+
+test("a Selfbooth timelapse does not delay the first photo in the gallery", async () => {
+  const album = { code: '333333', status: 'completed', printSize: 'large', prints: 1, photos: [],
+    video: { mimeType: 'video/webm', size: 123 } };
+  const f = await setup((item) => respond(item, album), { clock: true });
+  const polls = () => f.requests.filter((r) => r.path === '/api/albums/A').length;
+  try {
+    await f.page.evaluate(() => window.mount('album'));
+    await f.page.getByText('Thư viện chưa có ảnh').waitFor();
+    await f.page.clock.pauseAt(Date.now() + 500);
+    const before = polls();
+    album.photos = [{ id: 'p1', number: 1, kind: 'original', originalPending: true }];
+    await f.page.clock.runFor(1000);
+    await f.page.getByRole('button', { name: 'Xem & chỉnh ảnh 01' }).waitFor();
+    assert.equal(polls(), before + 1);
+    assert.deepEqual(f.errors, []);
+  } finally { await f.context.close(); }
+});
+
+test("the album slows down after waiting for its first photo and checks once a minute when settled", async () => {
   let photos = [];
   const album = () => ({ code: '333333', status: 'completed', photos, packageName: 'Fixture C' });
   const f = await setup((item) => respond(item, item.path.endsWith('/print') ? null : album()), { clock: true });
@@ -341,11 +389,14 @@ test("the album checks every 5 seconds while photos are still arriving, then cal
   try {
     await f.page.evaluate(() => window.mount('album'));
     await until(() => polls() === 1);
-    // Ảnh còn đang lên (khách vừa bấm Chụp xong): 5 giây/lần.
-    await advance(30_000);
-    assert.ok(polls() >= 6 && polls() <= 8, `polls in the first 30 s: ${polls()}`);
-    // Một ảnh mới tới lúc 2 phút: album còn đang đổi, tiếp tục 5 giây/lần thêm 3 phút.
-    await advance(90_000);
+    await f.page.getByText('Đang chờ ảnh từ máy chụp').waitFor();
+    await advance(35_000);
+    await f.page.getByText('Album chưa có ảnh').waitFor();
+    const waiting = polls();
+    await advance(20_000);
+    assert.ok(polls() - waiting >= 3 && polls() - waiting <= 5, 'fast polling ends after 30 seconds without media');
+    // An arrival resets the three-minute settling window.
+    await advance(65_000);
     photos = [{ id: 'p1', number: 1, kind: 'original', links: {} }];
     await advance(150_000);
     const busy = polls();

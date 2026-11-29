@@ -21,6 +21,11 @@ const SelfboothAlbum = lazy(() =>
 
 // Album coi là đã đủ khi đứng yên 3 phút (không thêm / bớt ảnh, video, ảnh ghép, không đổi trạng thái).
 const ALBUM_SETTLE_MS = 3 * 60000;
+const FIRST_MEDIA_WAIT_MS = 30000;
+const FIRST_MEDIA_POLL_MS = 1000;
+const usesSelfboothAlbum = (b) => isSelfboothSize(b.printSize) && Number(b.prints) > 0;
+const hasAlbumPhoto = (b) =>
+  b.photos?.some((p) => p.kind === "original") || Boolean(b.composite && !usesSelfboothAlbum(b));
 const albumSignature = (b) => [
   b.status,
   (b.photos || []).map((p) => p.id || p._id).join(","),
@@ -69,28 +74,34 @@ function AlbumSession({ token }) {
     const timer = setTimeout(() => setSlow(true), 6000);
     return () => clearTimeout(timer);
   }, [loaded]);
-  const lastStatus = useRef("");
+  const delivery = useRef({ status: "", since: 0, available: false });
   const lastError = useRef("");
   // Ảnh / video còn đang lên album (máy chụp gửi tiếp sau khi khách bấm Chụp xong, video ghép xong
   // sau đó): album đứng yên ALBUM_SETTLE_MS mới coi là đã đủ.
   const lastChange = useRef({ signature: "", at: 0 });
-  const [settled, setSettled] = useState(false);
+  const [pollInterval, setPollInterval] = useState(5000);
   const reload = useLiveData(
     `/albums/${token}`,
     (b) => {
+      const now = Date.now();
       const signature = albumSignature(b);
       if (signature !== lastChange.current.signature)
-        lastChange.current = { signature, at: Date.now() };
-      setSettled(b.status === "completed" && !b.photos?.some((photo) => photo.originalPending)
-        && Date.now() - lastChange.current.at >= ALBUM_SETTLE_MS);
-      // Khách đang xem vé thì buổi chụp kết thúc: báo ảnh đã sẵn sàng.
-      if (
-        lastStatus.current &&
-        lastStatus.current !== "completed" &&
-        b.status === "completed"
-      )
-        toast.success("Ảnh của bạn đã sẵn sàng!");
-      lastStatus.current = b.status;
+        lastChange.current = { signature, at: now };
+      const completed = b.status === "completed";
+      const available = completed && !b.mediaDeleted && hasAlbumPhoto(b);
+      const unchangedFor = now - lastChange.current.at;
+      const pendingOriginals = b.photos?.some((p) => p.originalPending);
+      const previous = delivery.current;
+      const since = previous.status === b.status ? previous.since : now;
+      const waitingForFirstMedia = !b.mediaDeleted && !available &&
+        (b.status === "checked_in" || completed) && now - since < FIRST_MEDIA_WAIT_MS;
+      if (waitingForFirstMedia) setPollInterval(FIRST_MEDIA_POLL_MS);
+      else if (pendingOriginals) setPollInterval(2000);
+      else if (completed && unchangedFor >= ALBUM_SETTLE_MS) setPollInterval(60000);
+      else setPollInterval(5000);
+      if (previous.status && !previous.available && available)
+        toast.success("Album của bạn đã sẵn sàng!");
+      delivery.current = { status: b.status, since, available };
       lastError.current = "";
       setBooking(b);
       setError("");
@@ -105,15 +116,12 @@ function AlbumSession({ token }) {
       if (booking && lastError.current !== e.message) toast.error(e.message);
       lastError.current = e.message;
     },
-    // Đang chụp hoặc ảnh / video vẫn đang lên: 5 giây/lần để hiện ngay (trả lời 304 rỗng khi chưa có
-    // gì mới). Album đứng yên 3 phút: 60 giây/lần (vẫn kịp làm mới link kho ảnh, hạn 5 phút) — khách
-    // hay để trang mở trên điện thoại.
-    settled ? 60000 : booking?.photos?.some((photo) => photo.originalPending) ? 2000 : 5000,
+    pollInterval,
     (b) => b.status === "cancelled" || b.mediaDeleted,
   );
   const ready = booking?.status === "completed" && !booking.mediaDeleted;
   // Phòng Selfbooth (tờ 20 × 30 máy DS820, có tờ in): khách chọn ảnh, làm đẹp, ghép khung và gửi in ngay trên điện thoại.
-  const studio = ready && isSelfboothSize(booking.printSize) && Number(booking.prints) > 0;
+  const studio = ready && usesSelfboothAlbum(booking);
   const expires = formatDateTime(booking?.mediaExpiresAt);
   async function refreshAlbum() {
     setRefreshing(true);
@@ -155,7 +163,7 @@ function AlbumSession({ token }) {
       )}
       {ready && !studio && (
         <>
-          <AlbumViewer token={token} booking={booking} />
+          <AlbumViewer token={token} booking={booking} showWaiting={pollInterval === FIRST_MEDIA_POLL_MS} />
           <div className="studio-meta">
             <div className="studio-meta-heading">
               <span className="studio-album-ticket">

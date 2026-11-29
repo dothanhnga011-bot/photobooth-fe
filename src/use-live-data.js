@@ -12,8 +12,8 @@ export function useLiveData(
   finished = () => false,
   options = {},
 ) {
-  const handlers = useRef({ path, onData, onError, finished, options });
-  handlers.current = { path, onData, onError, finished, options };
+  const handlers = useRef({ path, onData, onError, interval, finished, options });
+  handlers.current = { path, onData, onError, interval, finished, options };
   const request = useRef(null);
   const stopped = useRef(false);
   const failures = useRef(0);
@@ -59,7 +59,7 @@ export function useLiveData(
         if (canApply()) {
           failures.current++;
           nextPoll.current = Date.now() + Math.max(e.retryAfterMs || 0,
-            Math.min(30000, interval * 2 ** Math.min(failures.current - 1, 5)));
+            Math.min(30000, handlers.current.interval * 2 ** Math.min(failures.current - 1, 5)));
           handlers.current.onError(e);
         }
       } finally {
@@ -67,16 +67,12 @@ export function useLiveData(
       }
     })();
     return task.promise;
-  }, [path, interval]);
+  }, [path]);
   useEffect(() => {
     stopped.current = false;
     failures.current = 0;
     nextPoll.current = 0;
     reload({ share: true });
-    const refresh = () => {
-      if (!document.hidden && !stopped.current && !request.current && Date.now() >= nextPoll.current) reload();
-    };
-    const timer = setInterval(refresh, interval);
     const unsubscribe = onNetworkRecovery(({ recovered }) => {
       // Woken only because another request just succeeded: this reader is already fresh.
       if (recovered && !failures.current && Date.now() - lastSuccess.current < 2000) return;
@@ -85,10 +81,16 @@ export function useLiveData(
       reload({ share: true });
     });
     return () => {
-      clearInterval(timer);
       unsubscribe();
       request.current?.controller.abort();
     };
+  }, [reload]);
+  // A new cadence should leave the in-flight read and any retry delay intact.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && !stopped.current && !request.current && Date.now() >= nextPoll.current) reload();
+    }, interval);
+    return () => clearInterval(timer);
   }, [reload, interval]);
   return reload;
 }
