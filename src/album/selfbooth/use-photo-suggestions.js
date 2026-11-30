@@ -36,22 +36,30 @@ const whenIdle = (run) => {
 
 // photos: ảnh gốc của album ({ id, number }); limit: số ảnh muốn gợi ý (suggestionTarget — theo số ô của bộ
 // khung); paused: đang mở trình làm đẹp (nhường máy cho khách chỉnh ảnh).
-export function usePhotoSuggestions(token, photos, { limit, paused = false } = {}) {
+export function usePhotoSuggestions(token, photos, { limit, paused = false, thumbnails } = {}) {
   const [scores, setScores] = useState(() => readCache(token));
   const latestScores = useRef(scores);
   const [failed, setFailed] = useState(false);
   const [visible, setVisible] = useState(() => !document.hidden);
+  const [saveData, setSaveData] = useState(() => Boolean(navigator.connection?.saveData));
   useEffect(() => {
+    const connection = navigator.connection;
     const sync = () => setVisible(!document.hidden);
+    const syncData = () => setSaveData(Boolean(connection?.saveData));
     document.addEventListener("visibilitychange", sync);
+    connection?.addEventListener?.("change", syncData);
     sync();
-    return () => document.removeEventListener("visibilitychange", sync);
+    syncData();
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      connection?.removeEventListener?.("change", syncData);
+    };
   }, []);
   const ids = photos.map((p) => p.id).join();
   const enabled = photos.length >= MIN_PHOTOS && !failed;
   const missing = enabled ? photos.filter((p) => !scores[p.id]) : [];
   useEffect(() => {
-    if (!enabled || paused || !visible || !missing.length) return;
+    if (!enabled || paused || !visible || saveData || !missing.length) return;
     const controller = new AbortController();
     const { signal } = controller;
     const queue = [];
@@ -73,7 +81,7 @@ export function usePhotoSuggestions(token, photos, { limit, paused = false } = {
       const fill = () => {
         while (queue.length < PREFETCH && index < toScore.length) {
           const photo = toScore[index++];
-          queue.push(loadPhoto(token, photo, signal).then(
+          queue.push(loadPhoto(token, photo, signal, thumbnails?.current.get(photo.id)).then(
             (bitmap) => (signal.aborted ? (bitmap.close?.(), { photo }) : { photo, bitmap }),
             (error) => ({ photo, error })));
         }
@@ -85,7 +93,9 @@ export function usePhotoSuggestions(token, photos, { limit, paused = false } = {
         if (signal.aborted) { bitmap?.close?.(); break; }
         try {
           if (error) throw error;
-          const result = await scoreLoaded(bitmap);
+          const result = await (globalThis.scheduler?.postTask
+            ? globalThis.scheduler.postTask(() => scoreLoaded(bitmap), { priority: "background", signal })
+            : scoreLoaded(bitmap));
           if (signal.aborted) break;
           next[photo.id] = summarizePhoto(result);
         } catch (cause) {
@@ -115,7 +125,7 @@ export function usePhotoSuggestions(token, photos, { limit, paused = false } = {
     };
     // Chạy lại khi danh sách ảnh đổi (thêm / xoá ảnh) hoặc hết tạm dừng.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- ids là danh sách mã ảnh (missing / photos tạo mới mỗi lần album hỏi lại)
-  }, [token, ids, enabled, paused, visible]);
+  }, [token, ids, enabled, paused, visible, saveData, thumbnails]);
   const suggested = useMemo(() => {
     if (!enabled || missing.length) return [];
     return pickSuggestions(photos.map((p) => ({ id: p.id, number: p.number, ...scores[p.id] })), photos.length, limit);
@@ -123,7 +133,7 @@ export function usePhotoSuggestions(token, photos, { limit, paused = false } = {
   }, [enabled, ids, scores, missing.length, limit]);
   return {
     // Đang chấm: { done, total } để hiện tiến độ; xong (hoặc không gợi ý) thì null.
-    progress: enabled && missing.length ? { done: photos.length - missing.length, total: photos.length } : null,
+    progress: enabled && !saveData && missing.length ? { done: photos.length - missing.length, total: photos.length } : null,
     suggested,
   };
 }

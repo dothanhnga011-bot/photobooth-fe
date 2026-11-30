@@ -9,7 +9,15 @@ import { photoUrl } from "../photo-thumb.jsx";
 // Tải sẵn bộ nhận diện trong lúc tải các ảnh đầu tiên.
 export const warmScorer = () => loadFaceLandmarker().catch(() => {});
 
-export async function loadPhoto(token, photo, signal) {
+export async function loadPhoto(token, photo, signal, thumbnail) {
+  // The loaded gallery image already has the 640 px pixels we need. Reuse it
+  // only if the browser allows reading those pixels.
+  if (thumbnail?.isConnected && thumbnail.complete && thumbnail.naturalWidth &&
+      (thumbnail.crossOrigin === "anonymous" ||
+        new URL(thumbnail.currentSrc, location.href).origin === location.origin)) {
+    try { return await createImageBitmap(thumbnail); } catch { /* fetch an accessible copy below */ }
+  }
+  if (signal?.aborted) throw new DOMException("Photo scoring cancelled", "AbortError");
   const blob = await fetchMediaBlob(photoUrl(token, photo.id, "thumbnail"), {
     signal, link: storageLink(photo, "thumbnail"),
   });

@@ -1,5 +1,5 @@
 // Album Selfbooth — bước 01 Ảnh: thư viện ảnh (thả tim, thêm ảnh từ điện thoại, xoá, tải, chọn nhiều).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   PiArrowRightBold, PiCheckBold, PiCheckSquareBold, PiDownloadSimpleBold, PiHeartBold, PiHeartFill, PiLockSimpleBold, PiPlusBold, PiSelectionAllBold, PiSparkleFill, PiSquareBold, PiTrashBold,
 } from "react-icons/pi";
@@ -9,9 +9,13 @@ import { PhotoThumb } from "../photo-thumb.jsx";
 import { FIRST_GALLERY_PHOTOS, pad } from "./album-helpers.js";
 
 // ─── 01 Ảnh: thư viện ảnh ───────────────────────────────────────────────────────────────────────────────
-function EditedThumb({ token, photo, adjust, small, suspended, alt, loading, fetchPriority, onSettled }) {
+function EditedThumb({ token, photo, adjust, small, suspended, alt, loading, fetchPriority, onSettled, thumbnails }) {
   const canvas=useRef(null),make=useRef(small);
   const settled=useRef(onSettled);
+  const rememberThumbnail = useCallback((image) => {
+    if (image) thumbnails.current.set(photo.id, image);
+    else thumbnails.current.delete(photo.id);
+  }, [photo.id, thumbnails]);
   make.current=small;
   settled.current=onSettled;
   const [ready,setReady]=useState(false);
@@ -30,13 +34,13 @@ function EditedThumb({ token, photo, adjust, small, suspended, alt, loading, fet
   // eslint-disable-next-line react-hooks/exhaustive-deps -- key = công thức làm đẹp (neutral suy ra từ đó); photo mới mỗi lần album hỏi lại
   },[photo.id,key,suspended]);
   return <>
-    {!ready && <PhotoThumb photo={photo} token={token} alt={alt} loading={loading} decoding="async"
+    {(!ready || neutral) && <PhotoThumb ref={rememberThumbnail} photo={photo} token={token} alt={alt} loading={loading} decoding="async"
       fetchPriority={fetchPriority} onLoad={onSettled} onError={onSettled} style={{filter:FILTER_CSS[adjust.filter]||'none'}}/>}
-    <canvas ref={canvas} className="sb-edited-thumb" role="img" aria-label={`${alt} đã chỉnh`} style={{display:ready?'block':'none'}}/>
+    {!neutral && <canvas ref={canvas} className="sb-edited-thumb" role="img" aria-label={`${alt} đã chỉnh`} style={{display:ready?'block':'none'}}/>}
   </>;
 }
 
-export function Gallery({ token, photos, favorites, adjustOf, small, suspended, busy, frozen, uploadProgress, selectedPack, downloadingId, saveProgress, readyToSave, mobileSave, saveAvailable, saveHint, onSaveAll,
+export function Gallery({ token, photos, thumbnails, favorites, adjustOf, small, suspended, busy, frozen, uploadProgress, selectedPack, downloadingId, saveProgress, readyToSave, mobileSave, saveAvailable, saveHint, onSaveAll,
   suggestions = [], capacity = 0, suggestProgress = null, onFirstPhotosReady, onHeartMany, onFavorite, onDelete, onDownload, onEdit, onUpload, onNext }) {
   const [selecting, setSelecting] = useState(false);
   const [view, setView] = useState("all");
@@ -168,7 +172,7 @@ export function Gallery({ token, photos, favorites, adjustOf, small, suspended, 
               <button type="button" className="studio-photo" aria-label={selecting ? `Chọn ảnh ${number}` : `Xem & chỉnh ảnh ${number}`}
                 aria-pressed={selecting ? selected.has(p.id) : undefined}
                 onClick={() => (selecting ? toggle(p.id) : onEdit(p))}>
-                <EditedThumb photo={p} token={token} adjust={adjust} small={small} suspended={suspended} alt={`Ảnh ${number}`}
+                <EditedThumb photo={p} token={token} thumbnails={thumbnails} adjust={adjust} small={small} suspended={suspended} alt={`Ảnh ${number}`}
                   loading={i < FIRST_GALLERY_PHOTOS ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : undefined}
                   onSettled={i < FIRST_GALLERY_PHOTOS && !firstPhotosReady.current ? () => {
                     settledThumbnails.current.add(p.id);

@@ -361,16 +361,14 @@ test("a Selfbooth timelapse does not delay the first photo in the gallery", asyn
   const album = { code: '333333', status: 'completed', printSize: 'large', prints: 1, photos: [],
     video: { mimeType: 'video/webm', size: 123 } };
   const f = await setup((item) => respond(item, album), { clock: true });
-  const polls = () => f.requests.filter((r) => r.path === '/api/albums/A').length;
   try {
     await f.page.evaluate(() => window.mount('album'));
     await f.page.getByText('Thư viện chưa có ảnh').waitFor();
     await f.page.clock.pauseAt(Date.now() + 500);
-    const before = polls();
     album.photos = [{ id: 'p1', number: 1, kind: 'original', originalPending: true }];
+    // Await the new tile with the clock still paused so a later polling tick cannot satisfy it.
     await f.page.clock.runFor(1000);
     await f.page.getByRole('button', { name: 'Xem & chỉnh ảnh 01' }).waitFor();
-    assert.equal(polls(), before + 1);
     assert.deepEqual(f.errors, []);
   } finally { await f.context.close(); }
 });

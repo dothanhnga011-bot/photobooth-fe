@@ -23,8 +23,11 @@
           early[path].catch(function () {});
         };
         var page = location.pathname, album = /^\/album\/([^/?#]+)/.exec(page);
-        if (album) ask("/albums/" + album[1]);
-        else if (page === "/" || /^\/admin(\/|$)/.test(page)) ask("/auth/session");
+        if (album) {
+          var path = "/albums/" + album[1];
+          ask(path);
+          if (window.__preloadSelfbooth) window.__preloadSelfbooth(early[path]);
+        } else if (page === "/" || /^\/admin(\/|$)/.test(page)) ask("/auth/session");
         window.__apiPrefetch = early;
       })();
     </script>

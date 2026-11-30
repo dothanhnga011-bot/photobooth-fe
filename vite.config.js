@@ -5,14 +5,14 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { printerColorInstaller } from './src/admin/printer-installer.js';
+import { SELFBOOTH_SIZE } from './src/print-sizes.js';
 
 // Guests open the album from a QR code on a phone. Its code is a separate chunk that the browser
 // only discovered after the main bundle had run (measured live on 4G). On /album/ pages a tiny
 // inline script near the top of <head> (before the stylesheets, which would hold it back)
-// modulepreloads the album screen's chunks together with the main bundle. The album list itself
-// is requested by main.jsx as soon as it runs (a fetch preload of it was measured not to be
-// reused by the app's request). Other pages (admin, kiosk) are unchanged.
-function albumRoutePreload() {
+// modulepreloads the album screen's chunks together with the main bundle. Once the early
+// API response identifies a Selfbooth album, start its gallery modules before React is ready.
+function albumRoutePreload(sameOriginApi) {
   return {
     name: 'album-route-preload',
     apply: 'build',
@@ -20,23 +20,35 @@ function albumRoutePreload() {
       order: 'post',
       handler(html, ctx) {
         const chunks = Object.values(ctx.bundle || {}).filter((c) => c.type === 'chunk');
-        const pages = chunks.find((c) =>
-          c.facadeModuleId?.replace(/\\/g, '/').endsWith('/src/pages.jsx') ||
-          c.moduleIds?.some((id) => id.replace(/\\/g, '/').endsWith('/src/pages.jsx')),
+        const chunkFor = (path) => chunks.find((c) =>
+          c.moduleIds.some((id) => id.replace(/\\/g, '/').endsWith(path)),
         );
+        const pages = chunkFor('/src/pages.jsx');
         if (!pages) return html;
-        const files = new Set();
-        const visit = (name) => {
-          if (files.has(name)) return;
-          files.add(name);
-          for (const dep of ctx.bundle[name]?.imports || []) visit(dep);
+        const already = new Set([...html.matchAll(/(?:src|href)="(\/[^"]+\.js)"/g)].map((m) => m[1]));
+        const preloadUrls = (entry) => {
+          if (!entry) return [];
+          const visited = new Set();
+          const visit = (name) => {
+            if (visited.has(name)) return;
+            visited.add(name);
+            for (const dep of ctx.bundle[name]?.imports || []) visit(dep);
+          };
+          visit(entry.fileName);
+          const urls = [...visited].map((name) => '/' + name).filter((url) => !already.has(url));
+          for (const url of urls) already.add(url);
+          return urls;
         };
-        visit(pages.fileName);
-        const already = new Set([...html.matchAll(/(?:src|href)="\/([^"]+\.js)"/g)].map((m) => m[1]));
-        const urls = [...files].filter((f) => !already.has(f)).map((f) => '/' + f);
-        const script = `<script>(function(){var m=/^\\/album\\/([^/?#]+)/.exec(location.pathname);if(!m)return;` +
-          `function add(rel,href,as,cors){var l=document.createElement("link");l.rel=rel;l.href=href;if(as)l.as=as;l.crossOrigin=cors;document.head.appendChild(l)}` +
-          `${JSON.stringify(urls)}.forEach(function(h){add("modulepreload",h,"","")})})()</script>`;
+        const urls = preloadUrls(pages);
+        const selfbooth = sameOriginApi && preloadUrls(chunkFor('/src/album/selfbooth/SelfboothAlbum.jsx'));
+        const warmSelfbooth = selfbooth?.length
+          ? `window.__preloadSelfbooth=function(p){p.then(function(r){return r.ok?r.clone().json():null}).then(function(b){` +
+            `if(b&&b.status==="completed"&&!b.mediaDeleted&&b.printSize===${JSON.stringify(SELFBOOTH_SIZE)}&&Number(b.prints)>0)preload(${JSON.stringify(selfbooth)});` +
+            `}).catch(function(){})};`
+          : '';
+        const script = `<script>(function(){if(!/^\\/album\\/[^/?#]+/.test(location.pathname))return;` +
+          `function preload(urls){urls.forEach(function(url){var l=document.createElement("link");l.rel="modulepreload";l.href=url;l.crossOrigin="";document.head.appendChild(l)})}` +
+          `preload(${JSON.stringify(urls)});${warmSelfbooth}})()</script>`;
         return html.replace(/(<meta name="viewport"[^>]*>)/, `$1\n    ${script}`);
       },
     },
@@ -198,7 +210,7 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
-    plugins: [react(), tailwindcss(), albumRoutePreload(), guestStylesheet(), printAgentDownload()],
+    plugins: [react(), tailwindcss(), albumRoutePreload(!env.VITE_API_URL), guestStylesheet(), printAgentDownload()],
     server: { host: '0.0.0.0', port: 5173, strictPort: true, proxy },
     preview: { port: 5173, strictPort: true, proxy },
     build: {

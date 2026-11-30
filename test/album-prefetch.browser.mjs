@@ -14,6 +14,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const TOKEN = "a".repeat(48);
 const ALBUM = { _id: "b1", code: "135790", status: "completed", printSize: "full", prints: 1, photos: [],
   mediaExpiresAt: new Date(Date.now() + 86400000).toISOString() };
+const IMAGE = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 const TYPES = { ".js": "application/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8",
   ".woff2": "font/woff2", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".png": "image/png" };
 let dist, server, browser, base, log, failFirstAlbum;
@@ -35,7 +36,11 @@ before(async () => {
       if (failFirstAlbum && log.album.length === 1) return req.socket.destroy(); // mất mạng giữa chừng
       await new Promise((resolve) => setTimeout(resolve, 300)); // máy chủ + cơ sở dữ liệu
       res.setHeader("Content-Type", "application/json");
-      return res.end(JSON.stringify(ALBUM));
+      return res.end(JSON.stringify(log.booking || ALBUM));
+    }
+    if (url.pathname === `/api/albums/${TOKEN}/photos/first`) {
+      res.setHeader("Content-Type", "image/gif");
+      return res.end(IMAGE);
     }
     if (url.pathname === "/api/catalog") {
       res.setHeader("Content-Type", "application/json");
@@ -61,6 +66,11 @@ before(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       log.vendorSent = Date.now();
     }
+    if (/\/assets\/SelfboothAlbum-.*\.js$/.test(file)) {
+      log.selfbooth ??= [];
+      log.selfbooth.push(at);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
     res.setHeader("Content-Type", TYPES[extname(file)] || "application/octet-stream");
     res.end(body);
   });
@@ -74,8 +84,8 @@ after(async () => {
   if (dist) await rm(dist, { recursive: true, force: true });
 });
 
-async function openAlbum() {
-  log = { album: [], vendorSent: 0 };
+async function openAlbum(booking) {
+  log = { album: [], vendorSent: 0, booking };
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -92,6 +102,21 @@ test("the album list is requested as the page arrives, before the app code, and 
     assert.ok(log.vendorSent > 0, "the slow app code was served");
     assert.ok(log.album[0] < log.vendorSent - 1000,
       `asked ${log.vendorSent - log.album[0]} ms before the app code finished downloading`);
+    assert.equal(log.selfbooth, undefined, "Photobooth loads only the modules it needs");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test("Selfbooth starts loading its library while the app code is still downloading", async () => {
+  failFirstAlbum = false;
+  const booking = { ...ALBUM, printSize: "large", photos: [{ id: "first", kind: "original", number: 1 }] };
+  const { page, errors } = await openAlbum(booking);
+  try {
+    await page.getByRole("button", { name: "Xem & chỉnh ảnh 01" }).waitFor();
+    assert.equal(log.album.length, 1, "React uses the same album response");
+    assert.equal(log.selfbooth?.length, 1, "React uses the module already requested");
+    assert.ok(log.selfbooth[0] < log.vendorSent,
+      "Selfbooth downloads in parallel with the main app before React runs");
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

@@ -160,9 +160,11 @@ export function SelfboothAlbum({ token, booking, setBooking, reload }) {
   const [printing, setPrinting] = useState(false);
   const step = saved.step;
   const showReceipt = Boolean(result && step === 3);
+  const thumbnails = useRef(new Map());
   const suggestLimit = suggestionTarget({ total: photos.length, packCapacity: required, packCapacities: packs.map(capacityOf) });
   const { progress: suggestProgress, suggested: suggestedIds } = usePhotoSuggestions(token, photos, {
     limit: suggestLimit,
+    thumbnails,
     paused: !firstPhotosReady || step !== 0 || Boolean(editing || busy || downloadingId),
   });
   const suggested = useMemo(() => new Set(suggestedIds), [suggestedIds]);
@@ -594,7 +596,7 @@ export function SelfboothAlbum({ token, booking, setBooking, reload }) {
           <p className="print-confirmation-ticket">Đã gửi {Math.min(quota, submitted)}/{quota} {word}</p>
         </div>
       ) : step === 0 ? (
-        <Gallery token={token} photos={newestFirst} favorites={favorites.length} adjustOf={adjustOf} small={small} suspended={Boolean(editing)} busy={busy} frozen={frozen}
+        <Gallery token={token} photos={newestFirst} thumbnails={thumbnails} favorites={favorites.length} adjustOf={adjustOf} small={small} suspended={Boolean(editing)} busy={busy} frozen={frozen}
           uploadProgress={uploadProgress} selectedPack={pack} downloadingId={downloadingId} onFavorite={toggleHeart}
           saveProgress={downloadingId === "all" ? (saveProgress || "Đang tải ảnh…") : ""}
           readyToSave={readyToSave} mobileSave={mobileSave} saveAvailable={saveAvailable} saveHint={saveHint} onSaveAll={downloadAll}

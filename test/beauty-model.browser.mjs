@@ -19,9 +19,9 @@ before(async () => {
       load: id => id === '\0virtual:beauty-model' ? `
         import { detectFaces, applyBeauty, loadFaceLandmarker, scoreFaces } from '/src/beauty.js';
         import { applyBeautyAsync } from '/src/image-processing.js';
-        import { scoreLoaded } from '/src/album/selfbooth/face-score.js';
+        import { loadPhoto, scoreLoaded } from '/src/album/selfbooth/face-score.js';
         import { pictureDistance } from '/src/album/selfbooth/photo-suggestions.js';
-        window.suggest = { scoreLoaded, pictureDistance };
+        window.suggest = { loadPhoto, scoreLoaded, pictureDistance };
         window.beauty = { detectFaces, applyBeauty, applyBeautyAsync, loadFaceLandmarker, scoreFaces };
       ` : null,
     }],
@@ -71,6 +71,37 @@ test('worker and compatibility renderer keep the same full-size pixels with all 
   assert.ok(result.max<=1 && result.mean<.01,JSON.stringify(result));
 });
 after(async () => { await browser?.close(); await new Promise(resolve => server?.close(resolve)); });
+
+test('photo suggestions reuse loaded gallery pixels without another media request', async () => {
+  const portrait = await readFile(new URL('../src/admin/assets/rx1-preview-default.jpg', import.meta.url));
+  const path = '**/api/albums/reuse-fixture/photos/one?*';
+  let requests = 0;
+  await page.route(path, (route) => {
+    requests++;
+    return route.fulfill({ contentType: 'image/jpeg', body: portrait });
+  });
+  try {
+    const result = await page.evaluate(async () => {
+      const image = new Image();
+      image.src = '/portrait.jpg';
+      document.body.append(image);
+      await image.decode();
+      const reused = await window.suggest.loadPhoto('reuse-fixture', { id: 'one' }, undefined, image);
+      const size = [reused.width, reused.height];
+      reused.close();
+      image.remove();
+      return { size, expected: [image.naturalWidth, image.naturalHeight] };
+    });
+    assert.deepEqual(result.size, result.expected);
+    assert.ok(result.size.every((edge) => edge > 0));
+    assert.equal(requests, 0);
+    await page.evaluate(async () => {
+      const bitmap = await window.suggest.loadPhoto('reuse-fixture', { id: 'one' });
+      bitmap.close();
+    });
+    assert.equal(requests, 1, 'offscreen or unavailable images still use the thumbnail endpoint');
+  } finally { await page.unroute(path); }
+});
 
 test('a failed inference discards the broken model so the next recognition attempt works',async()=>{
   const result=await page.evaluate(async()=>{

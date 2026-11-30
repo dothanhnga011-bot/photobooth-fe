@@ -71,7 +71,9 @@ const FAKE_FACE_SCORE = `
     const first = [...document.querySelectorAll('.studio-grid img[loading=eager]')];
     window.fixtureWarmAfterPhotos = first.length > 0 && first.every(img => img.complete && img.naturalWidth);
   };
-  export async function loadPhoto(token, photo) {
+  export async function loadPhoto(token, photo, signal, thumbnail) {
+    if (thumbnail?.complete && thumbnail.naturalWidth)
+      (window.fixtureReused ||= []).push(photo.id);
     window.fixtureLoaded = (window.fixtureLoaded || 0) + 1;
     return { id: photo.id, close() { window.fixtureClosed = (window.fixtureClosed || 0) + 1; } };
   }
@@ -153,7 +155,7 @@ after(async () => { await browser?.close(); await new Promise((resolve) => serve
 
 async function phone({ faces = null, hashes = null, originalPending = false, photoCount = 4, printError = null, lostReply = false,
   viewport = { width: 390, height: 844 }, realPhoto = false, prints: quota = 1, desktop = false, size = "large", ios = false,
-  android = false, shareUnavailable = false, shareError = null,
+  android = false, shareUnavailable = false, shareError = null, saveData = false,
   holdThumbnail, restoreStep, tallFrame = false, expiredShareTap = false, maxShareFiles = null, quotaConflictUsed = null } = {}) {
   const page = await browser.newPage(desktop ? { viewport } : { viewport, isMobile: true, hasTouch: true,
     ...(ios && { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1" }),
@@ -225,6 +227,10 @@ async function phone({ faces = null, hashes = null, originalPending = false, pho
     return route.fulfill({ status: 404, json: { message: `unexpected ${path}` } });
   });
   if (faces) await page.addInitScript((value) => { window.fixtureFaces = value; }, faces);
+  if (saveData) await page.addInitScript(() => {
+    const connection = Object.assign(new EventTarget(), { saveData: true });
+    Object.defineProperty(navigator, "connection", { value: connection });
+  });
   if (hashes) await page.addInitScript((value) => { window.fixtureHashes = value; }, hashes);
   if (restoreStep !== undefined) await page.addInitScript(step => {
     localStorage.setItem("selfbooth-album-v2-fixture-album", JSON.stringify({ step }));
@@ -781,14 +787,33 @@ test("Selfbooth starts face scoring after the first eager thumbnails have loaded
   try {
     await page.waitForFunction(() => [...document.querySelectorAll(".studio-grid img[loading=eager]")].filter(img => img.naturalWidth).length === 3);
     const first = page.getByAltText("Ảnh 09", { exact: true });
+    assert.equal(await page.locator(".studio-grid canvas").count(), 0, "unedited photos need no canvas");
     assert.equal(await first.getAttribute("fetchpriority"), "high");
     assert.equal(await first.evaluate(img => img.complete), false);
     assert.equal(await page.evaluate(() => window.fixtureLoaded || 0), 0);
     releaseThumbnail();
     await page.waitForFunction(() => window.fixtureScored === 9);
     assert.equal(await page.evaluate(() => window.fixtureWarmAfterPhotos), true);
+    const reused = await page.evaluate(() => window.fixtureReused);
+    assert.ok(["p6", "p7", "p8", "p9"].every((id) => reused?.includes(id)));
     assert.deepEqual(errors, []);
   } finally { releaseThumbnail(); await page.close(); }
+});
+
+test("Selfbooth honors Data Saver for automatic face scoring and resumes when it is off", async () => {
+  const { page, errors } = await phone({ photoCount: 9, realPhoto: true, saveData: true });
+  try {
+    await page.waitForFunction(() => [...document.querySelectorAll(".studio-grid img[loading=eager]")].filter(img => img.naturalWidth).length === 4);
+    await page.getByRole("button", { name: "Thả tim ảnh 09" }).click();
+    await page.getByText("Thích · 1").waitFor();
+    assert.equal(await page.evaluate(() => window.fixtureWarmAfterPhotos), undefined);
+    await page.evaluate(() => {
+      navigator.connection.saveData = false;
+      navigator.connection.dispatchEvent(new Event("change"));
+    });
+    await page.waitForFunction(() => window.fixtureScored === 9);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 });
 
 test("restoring a later album step defers face scoring until returning to the gallery", async () => {
