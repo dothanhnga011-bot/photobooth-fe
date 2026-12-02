@@ -60,9 +60,8 @@ const BILL_GUIDE = [
     cách nối và lưu lại; máy chụp trên máy tính này dùng lại cổng đó, tự mở lại khi bật máy, rút cắm cáp hay mất điện.
   </>,
   <>
-    <b>Thử:</b> bấm “Thử nhận tiền” rồi đút một tờ 10.000 đ. Bảng kiểm tra hiện đủ 4 dấu ✓ là xong — rời trang
-    này, mở lại tab máy chụp. Ngoài lúc thử, máy chỉ nhận tiền ở màn trả tiền của khách (các màn khác máy tự
-    trả lại tờ tiền).
+    <b>Thử:</b> bấm “Thử nhận tiền” và chờ máy báo có thể đút thử. Thử từng mệnh giá và đối chiếu số tiền hiện trên
+    màn hình. Khi các mệnh giá hiện đúng, rời trang này và mở lại tab máy chụp.
   </>,
 ];
 
@@ -87,6 +86,10 @@ const BILL_TROUBLES = [
 
 export function BillAcceptorManager({ notify }) {
   const [bill, setBill] = useState(readBillConfig);
+  const savedChannels = bill.channels.join(", ");
+  const [channelInput, setChannelInput] = useState(savedChannels);
+  const channelsChanged = bill.protocol === "ict" && channelInput !== savedChannels;
+  const [channelError, setChannelError] = useState("");
   const [status, setStatus] = useState(billAcceptor.status);
   const [savedPort, setSavedPort] = useState("");
   const [testing, setTesting] = useState(false);
@@ -122,11 +125,26 @@ export function BillAcceptorManager({ notify }) {
   }, []);
   useEffect(() => {
     if (!testing) return;
-    const off = billAcceptor.onBill((amount) => setReceived((list) => [amount, ...list].slice(0, 6)));
+    const off = billAcceptor.onBill((amount, channel) => setReceived((list) => [
+      channel === undefined ? money(amount) : `${money(amount)} (kênh ${channel})`, ...list,
+    ].slice(0, 6)));
     const stop = billAcceptor.watchAcceptance(setTestReady);
     return () => { off(); stop(); };
   }, [testing]);
-  const saveBill = (next) => { setBill(next); saveBillConfig(next); };
+  const saveBill = (next) => { saveBillConfig(next); setBill(next); };
+  const saveChannels = () => {
+    const entries = channelInput.split(",").map((entry) => entry.trim());
+    const channels = entries.map(Number);
+    if (entries.some((entry, index) => !/^\d+$/.test(entry) || !Number.isSafeInteger(channels[index]))) {
+      setChannelError("Nhập số nguyên, cách nhau bằng dấu phẩy. Ghi 0 cho kênh trống.");
+      return;
+    }
+    saveBill({ ...bill, channels });
+    setChannelInput(channels.join(", "));
+    setChannelError("");
+    setReceived([]);
+    notify?.("Đã lưu mệnh giá. Bấm “Thử nhận tiền” để đối chiếu từng tờ.");
+  };
   const run = async (action) => {
     setBusy(true);
     setError("");
@@ -189,7 +207,7 @@ export function BillAcceptorManager({ notify }) {
           </Check>
           <Check state={awaitingBill ? "wait" : received.length ? "ok" : testing ? "wait" : "todo"}>
             {awaitingBill ? "Đang chờ xác nhận tờ tiền. Xem dòng Trạng thái bên dưới."
-              : received.length ? <>Đút thử: đã nhận <b>{received.map(money).join(", ")}</b></>
+              : received.length ? <>Đút thử: đã nhận <b>{received.join(", ")}</b></>
                 : testing && testReady && billAcceptor.ready && billAcceptor.enabled ? "Có thể đút thử một tờ tiền."
                   : testing ? "Chưa đút tiền. Xem dòng Trạng thái bên dưới."
                     : !canTest ? "Chưa đút tiền. Đợi thiết bị trả lời."
@@ -205,7 +223,7 @@ export function BillAcceptorManager({ notify }) {
           {!keyboard && connected && (
             <Button type="button" className="outline" disabled={busy} onClick={checkBill}>Kiểm tra lại</Button>
           )}
-          <Button type="button" className="outline" disabled={busy || (!testing && !canTest)}
+          <Button type="button" className="outline" disabled={busy || (!testing && (!canTest || channelsChanged))}
             onClick={() => run(async () => {
               setReceived([]);
               setTestReady(false);
@@ -217,12 +235,11 @@ export function BillAcceptorManager({ notify }) {
         {error && <p className="bill-error" role="alert">{error}</p>}
         <p className="bill-status" role="status">Trạng thái: {status}</p>
         <details className="bill-advanced">
-          <summary><Wrench size={15} aria-hidden="true" /> Cài đặt nâng cao (chọn kiểu nối thủ công)</summary>
+          <summary><Wrench size={15} aria-hidden="true" /> Cài đặt nâng cao</summary>
           {/* Thẻ <details> không tự giãn cách các phần tử con: bọc trong một khối lưới riêng. */}
           <div className="bill-advanced-body">
           <p className="bill-advanced-hint">
-            Chỉ dùng khi nút “Kết nối máy nhận tiền” không tự nhận ra thiết bị: chọn kiểu nối, chỉnh thông số rồi bấm
-            “Chọn cổng”.
+            Chỉnh mệnh giá nếu máy đọc sai số tiền. Khi đổi kiểu kết nối hoặc chẵn lẻ, bấm “Chọn cổng”.
           </p>
           <label>
             Kiểu kết nối
@@ -249,13 +266,21 @@ export function BillAcceptorManager({ notify }) {
             <label>
               Mệnh giá kênh 1, 2, 3… (đ, cách nhau dấu phẩy)
               <input
-                value={bill.channels.join(", ")}
-                onChange={(e) => saveBill({
-                  ...bill,
-                  channels: e.target.value.split(/[,\s]+/).map(Number).filter((n) => n > 0),
-                })}
+                value={channelInput}
+                aria-describedby="bill-channel-hint"
+                aria-invalid={Boolean(channelError)}
+                disabled={testing || Boolean(billAcceptor.pendingEscrow)}
+                onChange={(e) => { setChannelInput(e.target.value); setChannelError(""); }}
               />
             </label>
+            <p className="bill-advanced-hint" id="bill-channel-hint">
+              Ghi 0 cho kênh trống để giữ đúng thứ tự. Lưu mệnh giá trước khi thử lại.
+            </p>
+            {channelError && <p className="bill-error" role="alert">{channelError}</p>}
+            <div>
+              <Button type="button" className="outline small" disabled={!channelsChanged || testing || Boolean(billAcceptor.pendingEscrow)}
+                onClick={() => run(saveChannels)}>Lưu mệnh giá</Button>
+            </div>
             <label>
               Chẵn lẻ (parity) của cổng RS232
               <select value={bill.parity} onChange={(e) => saveBill({ ...bill, parity: e.target.value })}>

@@ -87,11 +87,11 @@ after(async () => { await browser?.close(); await new Promise((resolve) => serve
 const shot = (page, name) =>
   process.env.KIOSK_SCREENSHOT && page.screenshot({ path: `${process.env.KIOSK_SCREENSHOT}-${name}.png` });
 
-function simulateBillPort(page, { ict = false } = {}) {
-  return page.addInitScript((ictProtocol) => {
+function simulateBillPort(page, { ict = false, channels = [10000] } = {}) {
+  return page.addInitScript(({ ictProtocol, channels }) => {
     const info = { usbVendorId: 0x067b, usbProductId: 0x23a3 };
     localStorage.setItem("serial-port-bill", JSON.stringify({ vendor: info.usbVendorId, product: info.usbProductId, index: 0 }));
-    if (ictProtocol) localStorage.setItem("kiosk-bill", JSON.stringify({ protocol: "ict", parity: "even", channels: [10000] }));
+    if (ictProtocol) localStorage.setItem("kiosk-bill", JSON.stringify({ protocol: "ict", parity: "even", channels }));
     window.commands = [];
     window.ictBlockEnable = true;
     let ictEnabled = false;
@@ -125,7 +125,7 @@ function simulateBillPort(page, { ict = false } = {}) {
       async close() { this.readable = null; this.writable = null; },
     };
     Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [port] } });
-  }, ict);
+  }, { ictProtocol: ict, channels });
 }
 
 test("photobooth: the guest picks how to pay — the code from the counter or cash at the kiosk", async () => {
@@ -279,6 +279,41 @@ test("the final ICT test waits for enable confirmation and shows the bill only a
     assert.match(await page.getByText(/Đút thử: đã nhận/).innerText(), /10\.000/);
     await stop.click();
     await page.waitForFunction(() => !window.billEnabled() && window.commands.at(-1) === 0x5e);
+  } finally { await page.close(); }
+});
+
+test("ICT channel edits retain empty slots and take effect on an open port", async () => {
+  const page = await browser.newPage();
+  try {
+    await simulateBillPort(page, { ict: true, channels: [10000, 20000, 50000, 100000] });
+    await page.goto(base + "/?step=admin");
+    await page.getByText(/máy ICT nối thẳng cổng RS232 đang trả lời/).waitFor();
+    await page.getByText("Cài đặt nâng cao", { exact: true }).click();
+    const input = page.getByRole("textbox", { name: /Mệnh giá kênh/ });
+    const save = page.getByRole("button", { name: "Lưu mệnh giá" });
+    const start = page.getByRole("button", { name: "Thử nhận tiền" });
+    await input.fill("0, 10000, , 50000");
+    await save.click();
+    await page.getByRole("alert").filter({ hasText: /Ghi 0 cho kênh trống/ }).waitFor();
+    assert.equal(await start.isDisabled(), true);
+
+    await input.fill("0, 10000, 20000, 50000");
+    await save.click();
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("kiosk-bill")).channels),
+      [0, 10000, 20000, 50000]);
+    await page.evaluate(() => { window.ictBlockEnable = false; });
+    await start.click();
+    await page.getByText("Có thể đút thử một tờ tiền.").waitFor();
+    await page.evaluate(() => window.receiveSerial([0x81, 0x40]));
+    await page.waitForFunction(() => window.commands.includes(0x0f));
+    await page.evaluate(() => window.receiveSerial([0x11]));
+    await page.getByRole("status").filter({ hasText: /Kênh 1 chưa cài mệnh giá. Máy đã trả lại tờ tiền/ }).waitFor();
+    assert.equal(await page.getByText(/Đút thử: đã nhận/).count(), 0);
+
+    await page.evaluate(() => window.receiveSerial([0x81, 0x43, 0x10]));
+    await page.getByText("50.000 đ (kênh 4)", { exact: true }).waitFor();
+    await page.evaluate(() => window.receiveSerial([0x81, 0x41, 0x10, 0x81, 0x42, 0x10]));
+    await page.getByText("20.000 đ (kênh 3), 10.000 đ (kênh 2), 50.000 đ (kênh 4)", { exact: true }).waitFor();
   } finally { await page.close(); }
 });
 

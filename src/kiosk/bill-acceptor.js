@@ -27,7 +27,8 @@ export const billSupported =
   typeof navigator !== "undefined" && "serial" in navigator;
 export function readBillConfig() {
   try {
-    return { ...DEFAULT_BILL, ...JSON.parse(localStorage.getItem(BILL_KEY)) };
+    const stored = { ...DEFAULT_BILL, ...JSON.parse(localStorage.getItem(BILL_KEY)) };
+    return Array.isArray(stored.channels) ? stored : { ...stored, channels: [] };
   } catch {
     return { ...DEFAULT_BILL };
   }
@@ -163,7 +164,7 @@ export async function probeBillPort(port, config = readBillConfig(), { pulseMs =
   return ict ? { protocol: "ict" } : null;
 }
 
-// Một máy nhận tiền cho cả trang. onBill(amount) khi một tờ tiền đã vào hộp; onStatus(text) báo
+// Một máy nhận tiền cho cả trang. onBill(amount, channel) khi một tờ tiền đã vào hộp; onStatus(text) báo
 // trạng thái / lỗi cho nhân viên. accepting() quyết định có nhận tờ tiền đang chờ hay trả lại.
 class BillAcceptor {
   port = null;
@@ -174,6 +175,7 @@ class BillAcceptor {
   accepting = () => this.enabled;
   status = "Chưa kết nối";
   pendingEscrow = null;
+  unmappedChannel = null;
   connecting = null;
   checking = null;
   writing = Promise.resolve();
@@ -198,8 +200,8 @@ class BillAcceptor {
     this.status = text;
     for (const listener of this.statusListeners) listener(text);
   }
-  emit(amount) {
-    for (const listener of this.listeners) listener(amount);
+  emit(amount, channel) {
+    for (const listener of this.listeners) listener(amount, channel);
   }
   get connected() {
     return this.keyboard ? true : Boolean(this.port?.readable);
@@ -457,7 +459,7 @@ class BillAcceptor {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
-          if (config.protocol === "ict") for (const byte of value) await this.ictByte(byte, config);
+          if (config.protocol === "ict") for (const byte of value) await this.ictByte(byte);
           else {
             text += new TextDecoder().decode(value);
             let newline;
@@ -490,14 +492,20 @@ class BillAcceptor {
   async ictByte(byte, config) {
     if (this.expectBillType) {
       this.expectBillType = false;
-      const channel = byte - 0x40;
-      const amount = config.channels[channel];
-      if (!amount || !this.accepting(amount)) {
+      const channel = byte - 0x40 + 1;
+      const amount = Number((config ?? readBillConfig()).channels?.[channel - 1]);
+      if (!Number.isSafeInteger(amount) || amount <= 0) {
+        this.unmappedChannel = channel;
         await this.write([ICT.REJECT]);
-        this.setStatus(amount ? "Đã trả lại tờ tiền (chưa tới bước trả tiền)" : `Tờ tiền kênh ${channel + 1} chưa cài mệnh giá — đã trả lại`);
+        this.setStatus(`Kênh ${channel} chưa cài mệnh giá. Máy đang trả lại tờ tiền.`);
         return;
       }
-      this.pendingEscrow = amount;
+      if (!this.accepting(amount)) {
+        await this.write([ICT.REJECT]);
+        this.setStatus("Máy đang trả lại tờ tiền (chưa tới bước trả tiền)");
+        return;
+      }
+      this.pendingEscrow = { amount, channel };
       await this.write([ICT.ACCEPT]);
       this.setStatus("Đang xác nhận tờ tiền…");
       // A timeout is not stack confirmation. Keep the bill pending for a late response.
@@ -513,12 +521,17 @@ class BillAcceptor {
       await this.write([ICT.ACCEPT]);
       await this.write([this.enabled ? ICT.ENABLE : ICT.INHIBIT]);
       this.setStatus("Máy nhận tiền sẵn sàng");
-    } else if (byte === ICT.ESCROW) this.expectBillType = true;
+    } else if (byte === ICT.ESCROW) {
+      this.unmappedChannel = null;
+      this.expectBillType = true;
+    }
     else if (byte === ICT.STACKED) this.stacked();
     else if (byte === ICT.RETURNED) {
       clearTimeout(this.escrowTimer);
       this.pendingEscrow = null;
-      this.setStatus("Máy đã trả lại tờ tiền");
+      this.setStatus(this.unmappedChannel === null ? "Máy đã trả lại tờ tiền"
+        : `Kênh ${this.unmappedChannel} chưa cài mệnh giá. Máy đã trả lại tờ tiền.`);
+      this.unmappedChannel = null;
     }
     else if (ICT_STATUS_REPLIES.includes(byte) && this.waitReply) {
       this.ictStatus = byte;
@@ -534,10 +547,10 @@ class BillAcceptor {
   stacked() {
     clearTimeout(this.escrowTimer);
     if (!this.pendingEscrow) return;
-    const amount = this.pendingEscrow;
+    const { amount, channel } = this.pendingEscrow;
     this.pendingEscrow = null;
     this.setStatus(`Đã nhận ${amount.toLocaleString("vi-VN")} đ`);
-    this.emit(amount);
+    this.emit(amount, channel);
   }
 
   pulseLine(line) {
