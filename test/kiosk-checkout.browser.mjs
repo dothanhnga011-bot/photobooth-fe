@@ -13,6 +13,7 @@ const fixture = `
   import { KioskCode, KioskPackages, KioskPayChoice, KioskPrintCount, KioskPayment } from '/src/kiosk/KioskSale.jsx';
   import { minSheets, saleTotal } from '/src/kiosk/print-count.js';
   import { billAcceptor } from '/src/kiosk/bill-acceptor.js';
+  import { BillAcceptorManager } from '/src/admin/bill-acceptor.jsx';
   import '/src/tailwind.css';
   const packs = [
     { _id: 'strip', name: 'Gói 70k · 2 ảnh nhỏ', printSize: 'strip', price: 70000, prints: 1, shots: 12 },
@@ -27,7 +28,9 @@ const fixture = `
     const [sheets, setSheets] = useState(0);
     const [code, setCode] = useState('');
     const [voucher, setVoucher] = useState('');
+    const [bills, setBills] = useState([]);
     return <>
+      {step === 'admin' && <React.StrictMode><BillAcceptorManager /></React.StrictMode>}
       {step === 'method' && <KioskPayChoice onCode={() => setStep('code')} onCash={() => setStep('size')} onBack={() => {}} />}
       {step === 'code' && <KioskCode code={code} setCode={setCode} onSubmit={(e) => { e.preventDefault(); setVoucher(code); }}
         onBack={() => setStep('method')} busy={false} error='' device='fixture-device' cameraReady={true} />}
@@ -35,9 +38,10 @@ const fixture = `
         onCode={() => setStep('code')} onBack={() => {}} />}
       {step === 'print' && <KioskPrintCount pack={pack} sheets={sheets} extraPrintPrice={extraFor(pack)}
         onChange={setSheets} onNext={() => setStep('pay')} onBack={() => setStep('size')} />}
-      {step === 'pay' && <KioskPayment pack={pack} total={saleTotal(pack, sheets, extraFor(pack))} sheets={sheets} bills={[]} onBill={() => {}}
+      {step === 'pay' && <KioskPayment pack={pack} total={saleTotal(pack, sheets, extraFor(pack))} sheets={sheets} bills={bills}
+        onBill={(amount) => setBills((previous) => [...previous, { amount }])}
         onPaid={() => {}} onSkip={() => {}} onBack={() => setStep('print')} onIdle={() => {}}
-        testMode={false} busy={false} error='' cameraReady={true} cashReady={false} />}
+        testMode={false} busy={false} error='' cameraReady={true} cashReady={new URLSearchParams(location.search).has('cash')} />}
       {step === 'paid' && <KioskPayment pack={packs[0]} total={saleTotal(packs[0], 1, 20000)} sheets={1}
         bills={(new URLSearchParams(location.search).get('bills') || '').split(',').filter(Boolean).map((amount) => ({ amount: Number(amount) }))}
         onBill={() => {}} onPaid={() => { window.paidCalls = (window.paidCalls || 0) + 1; }} onSkip={() => {}}
@@ -82,6 +86,31 @@ after(async () => { await browser?.close(); await new Promise((resolve) => serve
 
 const shot = (page, name) =>
   process.env.KIOSK_SCREENSHOT && page.screenshot({ path: `${process.env.KIOSK_SCREENSHOT}-${name}.png` });
+
+function simulateBillPort(page) {
+  return page.addInitScript(() => {
+    const info = { usbVendorId: 0x067b, usbProductId: 0x23a3 };
+    localStorage.setItem("serial-port-bill", JSON.stringify({ vendor: info.usbVendorId, product: info.usbProductId, index: 0 }));
+    window.commands = [];
+    const port = {
+      getInfo: () => info,
+      async open() {
+        this.readable = new ReadableStream({
+          start: (controller) => { window.receiveSerial = (line) => controller.enqueue(new TextEncoder().encode(line + "\n")); },
+        });
+        this.writable = new WritableStream({
+          write(bytes) {
+            const command = new TextDecoder().decode(bytes).trim();
+            window.commands.push(command);
+            if (window.autoReply && command === "PING") window.receiveSerial("PONG pulse=10000");
+          },
+        });
+      },
+      async close() { this.readable = null; this.writable = null; },
+    };
+    Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [port] } });
+  });
+}
 
 test("photobooth: the guest picks how to pay — the code from the counter or cash at the kiosk", async () => {
   const page = await browser.newPage({ viewport: { width: 1328, height: 639 } });
@@ -153,11 +182,56 @@ test("prints are counted in pieces from a minimum of two; paying goes straight t
     assert.match(await total(), /70\.000/);
     assert.match(await page.locator(".kiosk-price").innerText(), /In tối thiểu 2 tờ/);
     await page.getByRole("button", { name: /Thanh toán tiền mặt/ }).click();
-    await page.getByRole("heading", { name: "Đút tiền để bắt đầu chụp" }).waitFor();
+    await page.getByRole("heading", { name: "Thanh toán tiền mặt" }).waitFor();
+    await page.getByText("Không đút tiền lúc này.", { exact: true }).waitFor();
     assert.match(await page.locator(".pay-board").innerText(), /70\.000/);
     assert.equal(await page.evaluate(() => window.billEnabled()), false, "no serial port in the test browser");
     await shot(page, "pay");
     assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test("an open but silent cash port displays the stop message until the reader replies", async () => {
+  const page = await browser.newPage();
+  try {
+    await simulateBillPort(page);
+    await page.goto(base + "/?cash");
+    await page.getByRole("button", { name: /2 ảnh nhỏ/ }).click();
+    await page.getByRole("button", { name: /Tiếp tục/ }).click();
+    await page.getByRole("button", { name: /Thanh toán tiền mặt/ }).click();
+    await page.getByText("Không đút tiền lúc này.", { exact: true }).waitFor();
+    await page.waitForFunction(() => window.commands.includes("PING"));
+    assert.equal(await page.evaluate(() => window.commands.includes("ENABLE")), false);
+    assert.equal(await page.locator(".pay-machine.is-accepting").count(), 0);
+    await page.evaluate(() => window.receiveSerial("PONG pulse=10000"));
+    await page.getByRole("heading", { name: "Đút tiền để bắt đầu chụp" }).waitFor();
+    assert.equal(await page.evaluate(() => window.commands.includes("ENABLE")), true);
+    await page.evaluate(() => window.receiveSerial("BILL 200000"));
+    await page.locator(".pay-received").filter({ hasText: "200.000" }).waitFor();
+    await page.getByText(/Bạn đã đút dư/).waitFor();
+    assert.equal(await page.evaluate(() => window.billEnabled()), false);
+  } finally { await page.close(); }
+});
+
+test("the admin cash test stays disabled until the connected reader confirms communication", async () => {
+  const page = await browser.newPage();
+  try {
+    await simulateBillPort(page);
+    await page.goto(base + "/?step=admin");
+    const start = page.getByRole("button", { name: "Thử nhận tiền" });
+    await page.getByText(/Đã mở cổng:/).waitFor();
+    await page.waitForFunction(() => window.commands.includes("PING"));
+    assert.equal(await start.isDisabled(), true);
+    assert.equal(await page.evaluate(() => window.commands.includes("ENABLE")), false);
+    await page.evaluate(() => {
+      window.autoReply = true;
+      window.receiveSerial("PONG pulse=10000");
+    });
+    await page.getByText(/mạch Arduino đếm xung đang trả lời/).waitFor();
+    await start.click();
+    await page.getByText("Có thể đút thử một tờ tiền.").waitFor();
+    await page.getByRole("button", { name: "Dừng thử" }).click();
+    await page.waitForFunction(() => !window.billEnabled());
   } finally { await page.close(); }
 });
 

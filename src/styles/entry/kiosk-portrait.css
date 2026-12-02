@@ -268,7 +268,7 @@
       font-size: 20px;
     }
     /* Mũi tên chỉ xuống chỗ đút tiền: chữ V vẽ bằng viền, nhún nhẹ */
-    .pay-machine::after {
+    .pay-machine.is-accepting::after {
       content: "";
       width: 64px;
       height: 64px;
@@ -283,7 +283,7 @@
       50% { translate: 0 18px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .pay-machine::after { animation: none; }
+      .pay-machine.is-accepting::after { animation: none; }
     }
 
     /* ── Màn QR: lời nhắn to ở trên, mã QR lớn giữa màn, ảnh ghép + video bên dưới ── */

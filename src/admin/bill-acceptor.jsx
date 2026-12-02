@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Cable, Download, LifeBuoy, ListChecks, Wrench } from "lucide-react";
 import { Button } from "../studio.jsx";
 import {
@@ -72,7 +72,9 @@ const BILL_TROUBLES = [
   ["Cửa sổ chọn cổng trống / không thấy thiết bị",
     "Đổi cáp USB khác (cáp chỉ để sạc không có dây dữ liệu), cắm cổng USB khác trên máy tính; cáp CH340 thì cài driver CH340 rồi cắm lại. Trang này phải mở trên chính máy tính cắm máy nhận tiền."],
   ["“Thiết bị chưa trả lời”",
-    "Mạch Arduino: nạp lại chương trình tải ở bước 3 (bản cũ không trả lời lệnh kiểm tra) và chọn đúng cổng của mạch. Cáp RS232: đèn máy ICT phải sáng (đã cắm nguồn 12V), DIP switch đúng RS232; vẫn không được thì mở “Cài đặt nâng cao” đổi Chẵn lẻ rồi Kết nối lại."],
+    "Chưa đút tiền khi dòng này còn đỏ. Nếu nối trực tiếp với máy ICT, kiểm tra nguồn, chế độ RS232 và đúng dây giao tiếp theo tem model. Tên PL2303 chỉ cho biết Windows đã nhận bộ chuyển USB-Serial. Nếu máy đang để Pulse, chọn cổng của mạch Arduino đã nạp chương trình đếm xung."],
+  ["Máy giữ tờ tiền nhưng màn hình hiện 0 đ",
+    "Dừng thử và đối chiếu tờ tiền trong hộp với nhân viên. Chỉ thử lại khi thiết bị đã trả lời và màn hình báo có thể đút thử."],
   ["Đút tiền vào máy nhả ra ngay",
     "Máy đang khóa: chỉ nhận ở màn trả tiền hoặc khi bấm “Thử nhận tiền”. Nếu vẫn nhả: tờ tiền nhăn / gấp, hoặc máy chưa nạp firmware tiền Việt (hỏi nơi bán)."],
   ["Nhận sai số tiền (vd. tờ 20.000 đ báo 10.000 đ)",
@@ -88,14 +90,18 @@ export function BillAcceptorManager({ notify }) {
   const [status, setStatus] = useState(billAcceptor.status);
   const [savedPort, setSavedPort] = useState("");
   const [testing, setTesting] = useState(false);
+  const [testReady, setTestReady] = useState(false);
   const [received, setReceived] = useState([]);
   // Kết quả lần hỏi gần nhất: null chưa hỏi · "checking" · true / false.
   const [reply, setReply] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const connectionUse = useRef(null);
   useEffect(() => billAcceptor.onStatus(setStatus), []);
   // Mở trang: thử mở lại cổng đã lưu và hỏi thiết bị. Rời trang: trả cổng cho tab máy chụp.
   useEffect(() => {
+    const owner = {};
+    connectionUse.current = owner;
     let live = true;
     savedBillPortName().then((name) => live && setSavedPort(name));
     if (billSupported && readBillConfig().protocol !== "keyboard") {
@@ -108,15 +114,17 @@ export function BillAcceptorManager({ notify }) {
     }
     return () => {
       live = false;
-      billAcceptor.setEnabled(false).catch(() => {});
-      billAcceptor.disconnect().catch(() => {});
+      // StrictMode can immediately remount this effect while the same port is opening.
+      queueMicrotask(() => {
+        if (connectionUse.current === owner) billAcceptor.disconnect().catch(() => {});
+      });
     };
   }, []);
   useEffect(() => {
     if (!testing) return;
-    billAcceptor.setEnabled(true).catch(() => {});
     const off = billAcceptor.onBill((amount) => setReceived((list) => [amount, ...list].slice(0, 6)));
-    return () => { off(); billAcceptor.setEnabled(false).catch(() => {}); };
+    const stop = billAcceptor.watchAcceptance(setTestReady);
+    return () => { off(); stop(); };
   }, [testing]);
   const saveBill = (next) => { setBill(next); saveBillConfig(next); };
   const run = async (action) => {
@@ -144,8 +152,9 @@ export function BillAcceptorManager({ notify }) {
   const keyboard = bill.protocol === "keyboard";
   // Kiểu bàn phím không cần cổng; kiểu cổng COM: trang này đang mở cổng.
   const connected = keyboard || Boolean(billAcceptor.port?.readable);
-  const replyState = keyboard ? "todo" : reply === "checking" ? "wait" : reply === true || (connected && billAcceptor.lastReply)
-    ? "ok" : reply === false ? "fail" : "todo";
+  const replyState = keyboard ? "todo" : reply === "checking" ? "wait" : billAcceptor.ready
+    ? "ok" : reply === false || (connected && reply === true) ? "fail" : "todo";
+  const canTest = keyboard || replyState === "ok";
   return (
     <div className="bill-page">
       <section className="bill-panel bill-connect" aria-labelledby="bill-connect-title">
@@ -179,8 +188,9 @@ export function BillAcceptorManager({ notify }) {
           </Check>
           <Check state={received.length ? "ok" : testing ? "wait" : "todo"}>
             {received.length ? <>Đút thử: đã nhận <b>{received.map(money).join(", ")}</b></>
-              : testing ? "Mời đút một tờ tiền vào máy…"
-                : "Bấm “Thử nhận tiền” rồi đút một tờ"}
+              : testing && testReady && billAcceptor.ready ? "Có thể đút thử một tờ tiền."
+                : testing || !canTest ? "Chưa đút tiền. Đợi thiết bị trả lời."
+                  : "Bấm “Thử nhận tiền” để bắt đầu kiểm tra"}
           </Check>
         </ol>
         <div className="bill-actions">
@@ -192,10 +202,10 @@ export function BillAcceptorManager({ notify }) {
           {!keyboard && connected && (
             <Button type="button" className="outline" disabled={busy} onClick={checkBill}>Kiểm tra lại</Button>
           )}
-          <Button type="button" className="outline" disabled={busy || !connected}
+          <Button type="button" className="outline" disabled={busy || (!testing && !canTest)}
             onClick={() => run(async () => {
-              if (keyboard) await billAcceptor.connect(false);
               setReceived([]);
+              setTestReady(false);
               setTesting((on) => !on);
             })}>
             {testing ? "Dừng thử" : "Thử nhận tiền"}
@@ -256,10 +266,16 @@ export function BillAcceptorManager({ notify }) {
             <div className="bill-advanced-actions">
               <Button type="button" className="outline small" disabled={!billSupported || busy}
                 onClick={() => run(async () => {
+                  setTesting(false);
+                  setReply("checking");
                   await billAcceptor.disconnect();
                   await billAcceptor.connect(true);
                   setSavedPort(billAcceptor.portName);
-                  notify?.("Đã mở cổng theo kiểu nối đã chọn.");
+                  const ok = await billAcceptor.check();
+                  setReply(ok);
+                  if (ok) notify?.("Máy nhận tiền đang trả lời theo kiểu nối đã chọn.");
+                }).finally(() => {
+                  setReply((value) => value === "checking" ? null : value);
                 })}>
                 Chọn cổng (không tự nhận diện)
               </Button>

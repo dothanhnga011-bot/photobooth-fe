@@ -231,7 +231,7 @@
     color: #a36114;
   }
   /* Khách đút dư tiền: lời nhắc ra quầy nhận tiền thừa phải đọc được từ xa. */
-  .pay-machine.is-change p {
+  .pay-machine:is(.is-change, .is-unavailable) p {
     max-width: 760px;
     padding: 14px 20px;
     border-radius: 14px;
@@ -240,7 +240,7 @@
     font-size: 22px;
     line-height: 1.4;
   }
-  .pay-machine.is-change strong {
+  .pay-machine:is(.is-change, .is-unavailable) strong {
     color: #b3402f;
   }
   .pay-test {

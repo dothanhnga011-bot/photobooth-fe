@@ -185,7 +185,7 @@ export function Kiosk() {
     transition(() => setStep("start"), "fade");
   };
   useEffect(() => {
-    if (!["method", "code", "package", "print", "pay"].includes(step) || sale?.bills?.length || busy) return;
+    if (!["method", "code", "package", "print"].includes(step) || sale?.bills?.length || busy) return;
     let timer;
     const reset = () => {
       clearTimeout(timer);
@@ -232,7 +232,7 @@ export function Kiosk() {
   }, [device]);
   // Máy nhận tiền: mở lại cổng đã cho phép, luôn khóa nhận tiền ngoài màn trả tiền.
   useEffect(() => {
-    billAcceptor.connect(false).catch(() => {}).finally(() => billAcceptor.setEnabled(false).catch(() => {}));
+    billAcceptor.connect(false).catch(() => {});
     // The browser may open before a USB serial acceptor finishes starting.
     const reconnectBill = setInterval(() => {
       if (!billAcceptor.connected) billAcceptor.connect(false).catch(() => {});

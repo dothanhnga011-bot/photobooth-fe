@@ -40,6 +40,7 @@ const ICT = {
   POWER_UP_2: 0x8f,
   ESCROW: 0x81,
   STACKED: 0x10,
+  RETURNED: 0x11,
   ACCEPT: 0x02,
   REJECT: 0x0f,
   ENABLE: 0x3e,
@@ -174,6 +175,8 @@ class BillAcceptor {
   status = "Chưa kết nối";
   pendingEscrow = null;
   connecting = null;
+  checking = null;
+  writing = Promise.resolve();
   // Cho trang cài đặt: cổng đang mở, lần cuối mạch / máy trả lời, số tiền mỗi xung mạch báo về.
   portName = "";
   lastReply = 0;
@@ -199,6 +202,9 @@ class BillAcceptor {
   }
   get connected() {
     return this.keyboard ? true : Boolean(this.port?.readable);
+  }
+  get ready() {
+    return this.connected && Boolean(this.keyboard || this.lastReply);
   }
   // Kiểu bàn phím: mỗi lần mạch gõ phím đã chọn = một xung. Các xung liền nhau (≤ 400 ms) gộp
   // thành một tờ tiền.
@@ -233,12 +239,12 @@ class BillAcceptor {
     }
   }
   async openConnection(ask = false) {
-    if (!billSupported) throw new Error("Trình duyệt không hỗ trợ cổng USB (Web Serial). Dùng Chrome hoặc Edge.");
     const config = readBillConfig();
     if (config.protocol === "keyboard") {
       this.listenKeyboard(config);
       return true;
     }
+    if (!billSupported) throw new Error("Trình duyệt không hỗ trợ cổng USB (Web Serial). Dùng Chrome hoặc Edge.");
     if (this.connected) return true;
     // Đang nhận diện thiết bị (setup): vòng tự kết nối lại của máy chụp không được chiếm cổng giữa chừng.
     if (this.probing && !ask) return false;
@@ -251,12 +257,14 @@ class BillAcceptor {
       parity: config.protocol === "ict" ? config.parity || "even" : "none",
     });
     this.port = port;
+    this.protocol = config.protocol;
     this.portName = describePort(port);
     this.lastReply = 0;
-    this.setStatus("Đã kết nối máy nhận tiền");
+    this.enabled = false;
+    this.setStatus("Đã mở cổng, đang chờ thiết bị trả lời");
     this.readLoop(config);
-    if (config.protocol === "ict") await this.write([this.enabled ? ICT.ENABLE : ICT.INHIBIT]);
-    else await this.writeText(this.enabled ? "ENABLE" : "DISABLE");
+    await port.setSignals?.({ dataTerminalReady: true, requestToSend: true })?.catch?.(() => {});
+    await this.setEnabled(false);
     return true;
   }
   // Một nút cho nhân viên ("Kết nối máy nhận tiền"): chọn cổng trong cửa sổ trình duyệt → máy chụp tự
@@ -284,24 +292,45 @@ class BillAcceptor {
       this.probing = false;
     }
     await this.connect(false);
-    if (found) this.lastReply = Date.now();
-    this.setStatus(found
-      ? `Đã kết nối: ${BILL_PROTOCOLS[found.protocol]} · ${this.portName}`
-      : `Đã mở ${this.portName} nhưng thiết bị chưa trả lời — xem “Gỡ lỗi” trong hướng dẫn`);
-    return found;
+    if (found && await this.check()) {
+      this.setStatus(
+        `Đã kết nối: ${BILL_PROTOCOLS[found.protocol]} · ${this.portName}`,
+      );
+      return found;
+    }
+    this.setStatus(`Đã mở ${this.portName} nhưng thiết bị chưa trả lời — xem “Gỡ lỗi” trong hướng dẫn`);
+    return null;
   }
   // Hỏi mạch / máy còn trả lời không (nút "Kiểm tra lại"): true / false; kiểu bàn phím: null (không hỏi được).
-  async check(ms = 2500) {
+  check(ms = 2500) {
+    this.checking ??= this.checkReply(ms).finally(() => { this.checking = null; });
+    return this.checking;
+  }
+  async checkReply(ms) {
     if (this.keyboard) return null;
-    if (!this.port?.writable) return false;
+    const port = this.port;
+    if (!port?.writable) return false;
+    let timer, retry, answer;
     const answered = new Promise((resolve) => {
+      answer = resolve;
       this.waitReply = resolve;
-      setTimeout(() => resolve(false), ms);
+      timer = setTimeout(() => resolve(false), ms);
     });
-    if (readBillConfig().protocol === "ict") await this.write([ICT.STATUS]);
-    else await this.writeText("PING");
+    const ask = () => (this.protocol || readBillConfig().protocol) === "ict"
+      ? this.write([ICT.STATUS])
+      : this.writeText("PING");
+    const request = () => ask().catch(() => answer(false));
+    retry = setTimeout(request, ms * 0.6);
+    request();
     const ok = await answered;
+    clearTimeout(timer);
+    clearTimeout(retry);
     this.waitReply = null;
+    if (this.port !== port) return false;
+    if (!ok) {
+      this.lastReply = 0;
+      this.setEnabled(false).catch(() => {});
+    }
     this.setStatus(ok ? "Máy nhận tiền đang trả lời bình thường" : "Máy nhận tiền chưa trả lời — xem “Gỡ lỗi” trong hướng dẫn");
     return ok;
   }
@@ -310,6 +339,8 @@ class BillAcceptor {
     this.waitReply?.(true);
   }
   async disconnect() {
+    await this.connecting?.catch(() => {});
+    await this.setEnabled(false).catch(() => {});
     if (this.keyboard) {
       window.removeEventListener("keydown", this.keyboard, true);
       this.keyboard = null;
@@ -319,6 +350,8 @@ class BillAcceptor {
     // ("port is already open" khi chọn lại đúng cổng đó).
     const port = this.port;
     this.port = null;
+    this.lastReply = 0;
+    this.waitReply?.(false);
     try {
       await this.reader?.cancel();
     } catch {}
@@ -327,34 +360,74 @@ class BillAcceptor {
     } catch {}
     this.setStatus("Chưa kết nối");
   }
-  async write(bytes) {
-    if (!this.port?.writable) return;
-    const writer = this.port.writable.getWriter();
-    try {
-      await writer.write(new Uint8Array(bytes));
-    } finally {
-      writer.releaseLock();
-    }
+  write(bytes) {
+    const port = this.port;
+    const writing = this.writing.catch(() => {}).then(async () => {
+      if (this.port !== port || !port?.writable) return;
+      const writer = port.writable.getWriter();
+      try { await writer.write(new Uint8Array(bytes)); } finally { writer.releaseLock(); }
+    });
+    this.writing = writing;
+    return writing;
   }
   writeText(line) {
     return this.write([...new TextEncoder().encode(`${line}\n`)]);
   }
   // Chỉ nhận tiền khi đang ở màn trả tiền; ngoài lúc đó máy từ chối mọi tờ tiền.
   async setEnabled(on) {
-    this.enabled = on;
-    if (this.keyboard || !this.port?.writable) return;
-    if (readBillConfig().protocol === "ict") await this.write([on ? ICT.ENABLE : ICT.INHIBIT]);
-    else await this.writeText(on ? "ENABLE" : "DISABLE");
+    this.enabled = Boolean(on && this.ready);
+    if (!this.keyboard && this.port?.writable) {
+      try {
+        if ((this.protocol || readBillConfig().protocol) === "ict")
+          await this.write([this.enabled ? ICT.ENABLE : ICT.INHIBIT]);
+        else await this.writeText(this.enabled ? "ENABLE" : "DISABLE");
+      } catch (error) {
+        this.enabled = false;
+        this.lastReply = 0;
+        throw error;
+      }
+    }
+    return this.enabled;
+  }
+
+  // One owner (the payment screen or a test panel) verifies the device and
+  // renews its permission to accept cash after a cable reconnect.
+  watchAcceptance(onReady) {
+    let active = true, timer;
+    const verify = async () => {
+      try {
+        const connected = await this.connect();
+        if (!active || this.pendingEscrow) return;
+        const ready = connected && (this.keyboard || await this.check());
+        if (!active) return;
+        const enabled = await this.setEnabled(Boolean(ready));
+        if (active) onReady(enabled);
+      } catch {
+        if (active) {
+          this.setEnabled(false).catch(() => {});
+          onReady(false);
+        }
+      } finally {
+        if (active) timer = setTimeout(verify, 4000);
+      }
+    };
+    verify();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      this.setEnabled(false).catch(() => {});
+    };
   }
 
   async readLoop(config) {
     const port = this.port;
     let text = "";
     while (port.readable && this.port === port) {
-      this.reader = port.readable.getReader();
+      const reader = port.readable.getReader();
+      this.reader = reader;
       try {
         for (;;) {
-          const { value, done } = await this.reader.read();
+          const { value, done } = await reader.read();
           if (done) break;
           if (config.protocol === "ict") for (const byte of value) await this.ictByte(byte, config);
           else {
@@ -372,11 +445,16 @@ class BillAcceptor {
         this.setStatus(`Mất kết nối máy nhận tiền: ${error.message}`);
         break;
       } finally {
-        this.reader.releaseLock();
+        reader.releaseLock();
+        if (this.reader === reader) this.reader = null;
       }
     }
     if (this.port === port) {
       this.port = null;
+      this.enabled = false;
+      this.lastReply = 0;
+      this.waitReply?.(false);
+      await port.close().catch(() => {});
       this.setStatus("Máy nhận tiền đã ngắt kết nối");
     }
   }
@@ -393,21 +471,34 @@ class BillAcceptor {
       }
       this.pendingEscrow = amount;
       await this.write([ICT.ACCEPT]);
-      // Máy báo đã nuốt tờ tiền (0x10); một số máy không báo — sau 5 giây coi như đã nhận.
+      this.setStatus("Đang xác nhận tờ tiền…");
+      // A timeout is not stack confirmation. Keep the bill pending for a late response.
       clearTimeout(this.escrowTimer);
-      this.escrowTimer = setTimeout(() => this.stacked(), 5000);
+      this.escrowTimer = setTimeout(() => {
+        this.setEnabled(false).catch(() => {});
+        this.setStatus("Chưa xác nhận tờ tiền vào hộp. Vui lòng đối chiếu tại máy.");
+      }, 5000);
       return;
     }
     if (byte === ICT.POWER_UP || byte === ICT.POWER_UP_2) {
       // Máy vừa bật: trả lời để máy hoạt động, rồi đặt lại trạng thái nhận / không nhận.
-      this.replied();
       await this.write([ICT.ACCEPT]);
       await this.write([this.enabled ? ICT.ENABLE : ICT.INHIBIT]);
       this.setStatus("Máy nhận tiền sẵn sàng");
     } else if (byte === ICT.ESCROW) this.expectBillType = true;
     else if (byte === ICT.STACKED) this.stacked();
-    else if (ICT_STATUS_REPLIES.includes(byte)) this.replied(); // trả lời lệnh hỏi trạng thái
-    else if (ICT_ERRORS[byte]) this.setStatus(ICT_ERRORS[byte]);
+    else if (byte === ICT.RETURNED) {
+      clearTimeout(this.escrowTimer);
+      this.pendingEscrow = null;
+      this.setStatus("Máy đã trả lại tờ tiền");
+    }
+    else if (ICT_STATUS_REPLIES.includes(byte) && this.waitReply) this.replied();
+    else if (ICT_ERRORS[byte]) {
+      this.lastReply = 0;
+      this.waitReply?.(false);
+      this.setEnabled(false).catch(() => {});
+      this.setStatus(ICT_ERRORS[byte]);
+    }
   }
   stacked() {
     clearTimeout(this.escrowTimer);
@@ -424,7 +515,7 @@ class BillAcceptor {
       const amount = Number(bill[1]);
       if (this.enabled) this.emit(amount);
       else this.setStatus("Có tiền vào khi chưa tới bước trả tiền — kiểm tra dây INHIBIT (xem “Gỡ lỗi” trong hướng dẫn).");
-    } else if (/^(READY|PONG)/i.test(line)) {
+    } else if (/^(READY|PONG)(?:\s|$)/i.test(line)) {
       // Mạch bản mới báo kèm số tiền mỗi xung: "READY pulse=10000" / "PONG pulse=10000".
       const pulse = Number(/pulse=(\d+)/i.exec(line)?.[1]);
       if (pulse > 0) this.circuitPulse = pulse;

@@ -96,12 +96,45 @@ test("the check button asks the open circuit and reads its pulse value; disconne
 });
 
 test("a silent circuit fails the check instead of hanging", async () => {
-  const port = new FakePort(() => null);
+  const written = [];
+  const port = new FakePort((bytes) => { written.push(text(bytes).trim()); return null; });
   await port.open({ baudRate: 9600, parity: "none" });
   billAcceptor.port = port;
   billAcceptor.lastReply = 0;
   billAcceptor.readLoop(DEFAULT_BILL);
   assert.equal(await billAcceptor.check(200), false);
+  assert.equal(await billAcceptor.setEnabled(true), false, "an open port is not sufficient to accept cash");
+  assert.equal(written.includes("ENABLE"), false);
+  assert.ok(written.includes("DISABLE"));
   await billAcceptor.disconnect();
   assert.equal(port.isOpen, false);
+});
+
+test("an ICT bill is recorded only on a stack confirmation, never after a timeout or a return", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const bills = [];
+  const unsubscribe = billAcceptor.onBill((amount) => bills.push(amount));
+  billAcceptor.enabled = true;
+  try {
+    await billAcceptor.ictByte(0x81, DEFAULT_BILL);
+    await billAcceptor.ictByte(0x44, DEFAULT_BILL); // VND 200,000 for this configured machine
+    assert.deepEqual(bills, []);
+    t.mock.timers.tick(5000);
+    assert.deepEqual(bills, []);
+    assert.equal(billAcceptor.enabled, false);
+    assert.match(billAcceptor.status, /Chưa xác nhận/);
+    await billAcceptor.ictByte(0x11, DEFAULT_BILL);
+    await billAcceptor.ictByte(0x10, DEFAULT_BILL);
+    assert.deepEqual(bills, []);
+
+    billAcceptor.enabled = true;
+    await billAcceptor.ictByte(0x81, DEFAULT_BILL);
+    await billAcceptor.ictByte(0x44, DEFAULT_BILL);
+    await billAcceptor.ictByte(0x10, DEFAULT_BILL);
+    await billAcceptor.ictByte(0x10, DEFAULT_BILL);
+    assert.deepEqual(bills, [200000]);
+  } finally {
+    await billAcceptor.setEnabled(false);
+    unsubscribe();
+  }
 });

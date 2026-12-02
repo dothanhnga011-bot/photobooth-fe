@@ -227,11 +227,16 @@ export function KioskPrintCount({ pack, sheets, extraPrintPrice, onChange, onNex
 export function KioskPayment({ pack, total, sheets, bills, onBill, onPaid, onSkip, onBack, onIdle, testMode, busy, error, cameraReady, cashReady }) {
   const t = useKioskText();
   const [status, setStatus] = useState(billAcceptor.status);
+  const [acceptingCash, setAcceptingCash] = useState(false);
   const [idle, setIdle] = useState(IDLE_SECONDS);
   const [simulated, setSimulated] = useState(0);
   const received = bills.reduce((sum, bill) => sum + bill.amount, 0) + simulated;
   const remaining = Math.max(0, total - received);
   const change = Math.max(0, received - total);
+  const awaitingBill = Boolean(billAcceptor.pendingEscrow);
+  const canCollect = cashReady && cameraReady && remaining > 0 && !busy && !testMode;
+  const acceptorReady = canCollect && !awaitingBill && acceptingCash && billAcceptor.ready && billAcceptor.enabled;
+  const cashUnavailable = remaining > 0 && (awaitingBill || (!acceptorReady && !testMode));
   const paidOnce = useRef(false);
   // Tờ tiền về bất cứ lúc nào: luôn gọi onBill mới nhất mà không phải kết nối lại máy nhận tiền mỗi lần vẽ.
   const latestOnBill = useRef(onBill);
@@ -246,27 +251,23 @@ export function KioskPayment({ pack, total, sheets, bills, onBill, onPaid, onSki
     onPaid();
   };
   useEffect(() => billAcceptor.onStatus(setStatus), []);
-  // Máy nhận tiền chỉ mở nhận tiền khi đang ở màn này.
   useEffect(() => {
-    let active = true;
-    billAcceptor.accepting = () => cashReady && billAcceptor.connected && cameraReady && !paidOnce.current;
-    billAcceptor.connect(false).then(
-      (connected) => {
-        if (active) billAcceptor.setEnabled(cashReady && Boolean(connected) && cameraReady && !paidOnce.current).catch(() => {});
-      },
-      () => { if (active) billAcceptor.setEnabled(false).catch(() => {}); },
-    );
-    const off = billAcceptor.onBill((amount) => {
+    return billAcceptor.onBill((amount) => {
       setIdle(IDLE_SECONDS);
       latestOnBill.current(amount);
     });
+  }, []);
+  // An open COM port only confirms the USB adapter. Start taking cash after a reply from the reader.
+  useEffect(() => {
+    setAcceptingCash(false);
+    if (!canCollect || paidOnce.current) return;
+    billAcceptor.accepting = () => billAcceptor.enabled && billAcceptor.ready && !paidOnce.current;
+    const stop = billAcceptor.watchAcceptance(setAcceptingCash);
     return () => {
-      active = false;
-      off();
+      stop();
       billAcceptor.accepting = () => billAcceptor.enabled;
-      billAcceptor.setEnabled(false).catch(() => {});
     };
-  }, [cameraReady, cashReady]);
+  }, [canCollect]);
   useEffect(() => {
     if (!cameraReady || !total || received < total || paidOnce.current) return;
     paidOnce.current = true;
@@ -288,14 +289,14 @@ export function KioskPayment({ pack, total, sheets, bills, onBill, onPaid, onSki
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (!idle && !bills.length && !busy) onIdle();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ khi hết giờ chờ; đã đút tiền / đang mở lượt thì không về màn chờ
-  }, [idle]);
+    if (!idle && !bills.length && !awaitingBill && !busy) onIdle();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ khi hết giờ chờ hoặc có kết quả tờ tiền đang xử lý
+  }, [idle, awaitingBill]);
   return (
     <section className="kiosk-flow pay-screen">
       <header className="flow-head">
-        <h1>{t("pay.title")}</h1>
-        <p>{pack.name} · {piecesLabel(pack, sheets)} · đưa tờ tiền thẳng, không gấp</p>
+        <h1>{testMode ? "Thử thanh toán" : acceptorReady ? t("pay.title") : "Thanh toán tiền mặt"}</h1>
+        <p>{pack.name} · {piecesLabel(pack, sheets)}{acceptorReady && " · đưa tờ tiền thẳng, không gấp"}</p>
       </header>
       <ErrorBox error={error} />
       {!cameraReady && <p className="soft-note">{FOLDER_NOTE} Máy nhận tiền đang khóa.</p>}
@@ -313,20 +314,25 @@ export function KioskPayment({ pack, total, sheets, bills, onBill, onPaid, onSki
           <strong>{remaining ? money(remaining) : "✓"}</strong>
         </div>
       </div>
-      <div className={`pay-machine${change ? " is-change" : ""}`}>
+      <div className={`pay-machine${change ? " is-change" : acceptorReady ? " is-accepting" : cashUnavailable ? " is-unavailable" : ""}`}>
         <PiMoneyWavyDuotone aria-hidden="true" />
-        <p role={change ? "alert" : undefined}>
+        <p role={change || cashUnavailable ? "alert" : undefined}>
           {change
             ? <>Bạn đã đút dư <strong>{money(change)}</strong> — máy không trả tiền thừa. Chụp xong, mời bạn ra quầy để nhân viên thối lại {money(change)} nhé.</>
-            : busy
-              ? "Đã đủ tiền — đang mở lượt chụp…"
-              : "Máy nhận tiền ở phía dưới màn hình. Máy nhận các tờ 10.000 – 500.000 đ."}
+            : awaitingBill
+              ? "Đang chờ máy xác nhận tờ tiền. Vui lòng đợi và báo nhân viên nếu tiền đã vào hộp."
+              : busy || remaining === 0
+                ? "Đã đủ tiền — đang mở lượt chụp…"
+                : acceptorReady
+                  ? "Máy nhận tiền ở phía dưới màn hình. Máy nhận các tờ 10.000 – 500.000 đ."
+                  : testMode
+                    ? "Dùng nút giả lập bên dưới để thử thanh toán."
+                    : <><strong>Không đút tiền lúc này.</strong> Máy nhận tiền chưa sẵn sàng. Vui lòng báo nhân viên hoặc dùng mã chụp từ quầy.</>}
         </p>
         {/* Khách không hiểu "Chưa kết nối" / lỗi cổng: chưa nối được máy nhận tiền thì nhờ nhân viên. */}
-        <small className={billAcceptor.connected ? "" : "is-warn"} title={status}>
+        <small className={acceptorReady ? "" : "is-warn"} title={status}>
           {busy ? "Đang mở lượt chụp…"
-            : billAcceptor.connected ? status
-            : "Máy nhận tiền chưa sẵn sàng — vui lòng báo nhân viên."}
+            : acceptorReady || awaitingBill ? status : null}
         </small>
       </div>
       {changeNotice > 0 && !busy && (
@@ -346,7 +352,7 @@ export function KioskPayment({ pack, total, sheets, bills, onBill, onPaid, onSki
           </span>
           <div>
             {SIM_BILLS.map((amount) => (
-              <Button key={amount} className="outline small" disabled={busy}
+              <Button key={amount} className="outline small" disabled={busy || awaitingBill || bills.length > 0}
                 onClick={() => setSimulated((n) => n + amount)}>
                 + {money(amount)}
               </Button>
@@ -355,11 +361,11 @@ export function KioskPayment({ pack, total, sheets, bills, onBill, onPaid, onSki
         </div>
       )}
       <footer className="flow-foot">
-        <Button className="outline" disabled={busy || bills.length > 0} onClick={onBack}>
+        <Button className="outline" disabled={busy || awaitingBill || bills.length > 0} onClick={onBack}>
           <PiArrowLeftBold aria-hidden="true" /> {bills.length ? `Đã nhận tiền (${idle}s)` : `Quay lại (${idle}s)`}
         </Button>
         {testMode && (
-          <Button className="kiosk-next" disabled={busy} onClick={onSkip}>
+          <Button className="kiosk-next" disabled={busy || awaitingBill || bills.length > 0} onClick={onSkip}>
             Tiếp — bỏ qua đút tiền (thử) <PiArrowRightBold aria-hidden="true" />
           </Button>
         )}

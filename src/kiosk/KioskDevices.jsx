@@ -10,15 +10,17 @@ const money = (n) => `${Number(n).toLocaleString("vi-VN")} đ`;
 export function KioskDevices({ zoom, setZoom, roomInfo }) {
   const [billStatus, setBillStatus] = useState(billAcceptor.status);
   const [testing, setTesting] = useState(false);
+  const [testReady, setTestReady] = useState(false);
   const [received, setReceived] = useState([]);
   useEffect(() => billAcceptor.onStatus(setBillStatus), []);
   useEffect(() => {
     if (!testing) return;
-    billAcceptor.setEnabled(true).catch(() => {});
     const off = billAcceptor.onBill((amount) => setReceived((list) => [amount, ...list].slice(0, 6)));
-    return () => { off(); billAcceptor.setEnabled(false).catch(() => {}); };
+    const stop = billAcceptor.watchAcceptance(setTestReady);
+    return () => { off(); stop(); };
   }, [testing]);
   const connected = billAcceptor.connected;
+  const ready = billAcceptor.ready;
   return (
     <div className="kiosk-devices">
       <label className="kiosk-range">
@@ -37,14 +39,15 @@ export function KioskDevices({ zoom, setZoom, roomInfo }) {
           </b>{" "}
           — đổi ở Quản trị → Quản lý máy.
         </p>
-        <p className={`bill-kiosk-status${connected ? " is-ok" : ""}`} role="status">
+        <p className={`bill-kiosk-status${ready ? " is-ok" : ""}`} role="status">
           {connected
-            ? <>Đã kết nối{billAcceptor.portName ? <> · <b>{billAcceptor.portName}</b></> : ""} · {billStatus}</>
+            ? <>Đã mở cổng{billAcceptor.portName ? <> · <b>{billAcceptor.portName}</b></> : ""} · {billStatus}</>
             : billSupported ? `Chưa kết nối · ${billStatus}` : "Trình duyệt này không đọc được cổng USB — mở máy chụp bằng Chrome / Edge."}
-          {testing && (received.length ? ` · vừa nhận: ${received.map(money).join(", ")}` : " · mời đút thử một tờ tiền")}
+          {testing && (received.length ? ` · vừa nhận: ${received.map(money).join(", ")}`
+            : ready && testReady ? " · mời đút thử một tờ tiền" : " · chưa đút tiền")}
         </p>
-        {connected && (
-          <Button type="button" className="outline small" onClick={() => { setReceived([]); setTesting((on) => !on); }}>
+        {(connected || testing) && (
+          <Button type="button" className="outline small" onClick={() => { setReceived([]); setTestReady(false); setTesting((on) => !on); }}>
             {testing ? "Dừng thử" : "Thử nhận tiền"}
           </Button>
         )}

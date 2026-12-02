@@ -181,7 +181,7 @@ test("photobooth room: touch → cash → sheet type → count → bill reader; 
     await page.getByRole("button", { name: "Tăng số bản in" }).click();
     assert.equal(await page.locator(".kiosk-counter output").innerText(), "4");
     await page.getByRole("button", { name: /Thanh toán tiền mặt/ }).click();
-    await page.getByRole("heading", { name: "Đút tiền để bắt đầu chụp" }).waitFor();
+    await page.getByRole("heading", { name: "Thử thanh toán" }).waitFor();
     assert.match(await page.locator(".pay-board").innerText(), /90\.000/);
     // Chế độ thử: giả lập đút 2 tờ 50.000 — đủ 90.000 thì tự mở lượt chụp.
     await page.getByRole("button", { name: /50\.000/ }).click();
@@ -208,7 +208,7 @@ test("a selfbooth room drops a cash sale left from the photobooth flow and opens
   const { page, errors } = await openKiosk({ _id: "room-1", flip: "device", kind: "selfbooth" }, {}, { sale: staleSale() });
   try {
     await page.getByRole("heading", { name: "Nhập mã Selfbooth" }).waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Đút tiền để bắt đầu chụp" }).count(), 0);
+    assert.equal(await page.locator(".pay-screen").count(), 0);
     assert.equal(await page.evaluate(() => localStorage.getItem("kiosk-sale")), null, "the stale sale is gone");
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
@@ -218,7 +218,7 @@ test("money already inserted is never dropped: the bill screen comes back even i
   const bills = [{ amount: 50000, at: "2026-10-30T13:00:00.000Z" }];
   const { page, errors } = await openKiosk({ _id: "room-1", flip: "device", kind: "selfbooth" }, {}, { sale: staleSale(bills) });
   try {
-    await page.getByRole("heading", { name: "Đút tiền để bắt đầu chụp" }).waitFor();
+    await page.getByRole("heading", { name: "Thanh toán tiền mặt" }).waitFor();
     assert.match(await page.locator(".pay-board").innerText(), /50\.000/);
     assert.notEqual(await page.evaluate(() => localStorage.getItem("kiosk-sale")), null);
     assert.deepEqual(errors, []);
