@@ -56,16 +56,11 @@ const vnd = (amount, b) => {
   const value = Math.round((amount * rateOf(b)) / 10) * 10;
   return value < 10 ? "dưới 10 đ" : `≈ ${dong(value)}`;
 };
-// "≈ 1.050 đ" / "0 đ (còn trong mức miễn phí)"
-const costText = (b) =>
-  b.monthToDateCostUSD > 0 ? vnd(b.monthToDateCostUSD, b) : "0 đ (còn trong mức miễn phí)";
-
 export function R2StorageWarning({ onOpenStorage }) {
   const { summary, loadError } = useStorageMonitor();
   const r2 = summary?.r2;
   const level = r2StorageLevel(r2);
-  const high = ["critical", "warning"].includes(level);
-  const billing = billingKnown(r2);
+  const high = !billingKnown(r2) && ["critical", "warning"].includes(level);
   const unavailable =
     r2 &&
     (r2.active || r2.configured || r2.error) &&
@@ -80,30 +75,20 @@ export function R2StorageWarning({ onOpenStorage }) {
       <AlertTriangle size={24} aria-hidden="true" />
       <div className="storage-warning-copy">
         <strong>
-          {!high
-            ? "Chưa kiểm tra được kho ảnh R2"
-            : billing
-              ? level === "critical"
-                ? "Kho ảnh R2 đã vượt mức miễn phí tháng này"
-                : "Kho ảnh R2 sắp hết mức miễn phí tháng này"
-              : "Kho ảnh R2 gần mức cảnh báo"}
+          {high ? "Kho ảnh R2 gần mức cảnh báo" : "Chưa kiểm tra được kho ảnh R2"}
         </strong>
         <p>
-          {!high
-            ? r2.error || "Chưa có số liệu dung lượng từ kho ảnh."
-            : billing
-              ? `Đã tính ${number.format(r2.billing.monthToDate)} / ${number.format(r2.billing.limitGBMonths)} GB-tháng (${number.format(r2.billing.usagePercent)}%) · tiền R2 tháng này: ${costText(r2.billing)}.`
-              : `R2 đang lưu ${gb(r2.usedBytes)} / ${number.format(r2.quota.limitGB)} GB (${number.format(r2.quota.usagePercent)}%).`}
+          {high
+            ? `R2 đang lưu ${gb(r2.usedBytes)} / ${number.format(r2.quota.limitGB)} GB (${number.format(r2.quota.usagePercent)}%).`
+            : r2.error || "Chưa có số liệu dung lượng từ kho ảnh."}
         </p>
         <small>
           {loadError
             ? `Số liệu cũ · ${formatDateTime(summary.checkedAt)}. `
             : ""}
-          {!high
-            ? "Hệ thống sẽ cập nhật khi lấy được số liệu từ R2."
-            : billing
-              ? "R2 tính tiền theo trung bình dung lượng đỉnh mỗi ngày trong tháng, không theo số đang lưu lúc này. Dọn ảnh hết hạn để giảm."
-              : "Dọn ảnh hết hạn để giảm dung lượng. Đây là mức theo dõi; phí R2 còn phụ thuộc sử dụng trong tháng."}
+          {high
+            ? "Dọn ảnh hết hạn để giảm dung lượng. Đây là mức theo dõi; phí R2 còn phụ thuộc sử dụng trong tháng."
+            : "Hệ thống sẽ cập nhật khi lấy được số liệu từ R2."}
         </small>
       </div>
       {onOpenStorage && <Button className="outline small" onClick={onOpenStorage}>

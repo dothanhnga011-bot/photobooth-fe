@@ -1572,18 +1572,13 @@ function withBilling(data, billing = {}) {
   return data;
 }
 
-test("R2 is judged by GB-months billed this month, not by the size stored right now", async () => {
-  // 9,96 / 10 GB-tháng: còn trong mức miễn phí (0 USD) nhưng đã quá 80 % → nhắc màu vàng.
+test("R2 billing stays in storage details without a global free-tier banner", async () => {
   await mountAdmin({ data: withBilling(r2Summary(61.9)) });
-  await page.locator(".storage-warning-warning[role=alert]").waitFor();
-  const banner = await warning().innerText();
-  assert.match(banner, /Kho ảnh R2 sắp hết mức miễn phí tháng này/);
-  assert.match(banner, /Đã tính 9,96 \/ 10 GB-tháng \(99,6%\) · tiền R2 tháng này: 0 đ \(còn trong mức miễn phí\)/);
-  // 16/11 chủ tiệm bỏ phần dự kiến cuối tháng.
-  assert.doesNotMatch(banner, /619|618|Nếu giữ|Dự kiến|38,85/);
-  await assistantCTA().click();
+  assert.equal(await warning().count(), 0);
+  await navButton("Dung lượng ảnh").click();
   const card = page.locator(".storage-r2");
   await card.getByText("Tiền R2 tháng 11 (đến hôm nay)").waitFor();
+  assert.equal(await warning().count(), 0);
   assert.match(await card.locator(".storage-state").innerText(), /99,6% miễn phí tháng này/);
   assert.equal(await card.locator(".storage-r2-used strong").innerText(), "9,96 GB-tháng");
   assert.equal(await card.locator(".storage-r2-remaining strong").innerText(), "0 đ");
@@ -1598,12 +1593,11 @@ test("R2 is judged by GB-months billed this month, not by the size stored right 
   // Đã vượt (như trang thật 16/11: 12,66 GB-tháng): tiền R2 tới hôm nay quy ra tiền đồng (0,0399 USD × 26.400 ≈ 1.050 đ);
   // USD chỉ còn ở dòng nhỏ để đối chiếu hoá đơn Cloudflare.
   await mountAdmin({ data: withBilling(r2Summary(60.28), { monthToDate: 12.66, monthToDateCostUSD: 0.0399, usagePercent: 126.6, level: "critical" }) });
-  await page.locator(".storage-warning-critical[role=alert]").waitFor();
-  assert.match(await warning().innerText(), /Kho ảnh R2 đã vượt mức miễn phí tháng này/);
-  assert.match(await warning().innerText(), /tiền R2 tháng này: ≈ 1\.050 đ\./);
-  await assistantCTA().click();
+  assert.equal(await warning().count(), 0);
+  await navButton("Dung lượng ảnh").click();
   const over = page.locator(".storage-r2");
   await over.getByText("Tiền R2 tháng 11 (đến hôm nay)").waitFor();
+  assert.equal(await warning().count(), 0);
   assert.equal(await over.locator(".storage-r2-remaining strong").innerText(), "≈ 1.050 đ");
   assert.match(await over.locator(".storage-r2-remaining").innerText(), /Vượt 2,66 GB-tháng × 396 đ · Cloudflare tính 0,04 USD/);
   if (process.env.STORAGE_SCREENSHOTS)
