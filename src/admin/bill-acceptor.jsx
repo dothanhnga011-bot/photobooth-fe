@@ -141,7 +141,7 @@ export function BillAcceptorManager({ notify }) {
     setBill(readBillConfig());
     setSavedPort(billAcceptor.portName);
     setReply(Boolean(found));
-    if (found) notify?.(`Đã kết nối ${BILL_PROTOCOLS[found.protocol]} — bấm “Thử nhận tiền” rồi đút một tờ.`);
+    if (found) notify?.(`Đã kết nối ${BILL_PROTOCOLS[found.protocol]}. Bấm “Thử nhận tiền” và đợi máy báo có thể đút thử.`);
     else setError("Đã mở cổng nhưng thiết bị chưa trả lời. Xem “Gỡ lỗi thường gặp” bên dưới.");
   });
   const checkBill = () => run(async () => {
@@ -155,6 +155,7 @@ export function BillAcceptorManager({ notify }) {
   const replyState = keyboard ? "todo" : reply === "checking" ? "wait" : billAcceptor.ready
     ? "ok" : reply === false || (connected && reply === true) ? "fail" : "todo";
   const canTest = keyboard || replyState === "ok";
+  const awaitingBill = testing && Boolean(billAcceptor.pendingEscrow);
   return (
     <div className="bill-page">
       <section className="bill-panel bill-connect" aria-labelledby="bill-connect-title">
@@ -186,11 +187,13 @@ export function BillAcceptorManager({ notify }) {
                   : replyState === "fail" ? "Thiết bị chưa trả lời — xem “Gỡ lỗi thường gặp” bên dưới"
                     : "Chưa hỏi thiết bị"}
           </Check>
-          <Check state={received.length ? "ok" : testing ? "wait" : "todo"}>
-            {received.length ? <>Đút thử: đã nhận <b>{received.map(money).join(", ")}</b></>
-              : testing && testReady && billAcceptor.ready ? "Có thể đút thử một tờ tiền."
-                : testing || !canTest ? "Chưa đút tiền. Đợi thiết bị trả lời."
-                  : "Bấm “Thử nhận tiền” để bắt đầu kiểm tra"}
+          <Check state={awaitingBill ? "wait" : received.length ? "ok" : testing ? "wait" : "todo"}>
+            {awaitingBill ? "Đang chờ xác nhận tờ tiền. Xem dòng Trạng thái bên dưới."
+              : received.length ? <>Đút thử: đã nhận <b>{received.map(money).join(", ")}</b></>
+                : testing && testReady && billAcceptor.ready && billAcceptor.enabled ? "Có thể đút thử một tờ tiền."
+                  : testing ? "Chưa đút tiền. Xem dòng Trạng thái bên dưới."
+                    : !canTest ? "Chưa đút tiền. Đợi thiết bị trả lời."
+                      : "Bấm “Thử nhận tiền” để bắt đầu kiểm tra"}
           </Check>
         </ol>
         <div className="bill-actions">

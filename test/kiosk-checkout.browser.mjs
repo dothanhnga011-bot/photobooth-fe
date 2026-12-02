@@ -87,19 +87,35 @@ after(async () => { await browser?.close(); await new Promise((resolve) => serve
 const shot = (page, name) =>
   process.env.KIOSK_SCREENSHOT && page.screenshot({ path: `${process.env.KIOSK_SCREENSHOT}-${name}.png` });
 
-function simulateBillPort(page) {
-  return page.addInitScript(() => {
+function simulateBillPort(page, { ict = false } = {}) {
+  return page.addInitScript((ictProtocol) => {
     const info = { usbVendorId: 0x067b, usbProductId: 0x23a3 };
     localStorage.setItem("serial-port-bill", JSON.stringify({ vendor: info.usbVendorId, product: info.usbProductId, index: 0 }));
+    if (ictProtocol) localStorage.setItem("kiosk-bill", JSON.stringify({ protocol: "ict", parity: "even", channels: [10000] }));
     window.commands = [];
+    window.ictBlockEnable = true;
+    let ictEnabled = false;
     const port = {
       getInfo: () => info,
       async open() {
         this.readable = new ReadableStream({
-          start: (controller) => { window.receiveSerial = (line) => controller.enqueue(new TextEncoder().encode(line + "\n")); },
+          start: (controller) => {
+            window.receiveSerial = (data) => controller.enqueue(typeof data === "string"
+              ? new TextEncoder().encode(data + "\n")
+              : new Uint8Array(data));
+          },
         });
         this.writable = new WritableStream({
           write(bytes) {
+            if (ictProtocol) {
+              for (const command of bytes) {
+                window.commands.push(command);
+                if (command === 0x3e && !window.ictBlockEnable) ictEnabled = true;
+                if (command === 0x5e) ictEnabled = false;
+                if (command === 0x0c) window.receiveSerial([ictEnabled ? 0x3e : 0x5e]);
+              }
+              return;
+            }
             const command = new TextDecoder().decode(bytes).trim();
             window.commands.push(command);
             if (window.autoReply && command === "PING") window.receiveSerial("PONG pulse=10000");
@@ -109,7 +125,7 @@ function simulateBillPort(page) {
       async close() { this.readable = null; this.writable = null; },
     };
     Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [port] } });
-  });
+  }, ict);
 }
 
 test("photobooth: the guest picks how to pay — the code from the counter or cash at the kiosk", async () => {
@@ -232,6 +248,37 @@ test("the admin cash test stays disabled until the connected reader confirms com
     await page.getByText("Có thể đút thử một tờ tiền.").waitFor();
     await page.getByRole("button", { name: "Dừng thử" }).click();
     await page.waitForFunction(() => !window.billEnabled());
+  } finally { await page.close(); }
+});
+
+test("the final ICT test waits for enable confirmation and shows the bill only after stacking", async () => {
+  const page = await browser.newPage();
+  try {
+    await simulateBillPort(page, { ict: true });
+    await page.goto(base + "/?step=admin");
+    const start = page.getByRole("button", { name: "Thử nhận tiền" });
+    const stop = page.getByRole("button", { name: "Dừng thử" });
+    const prompt = page.getByText("Có thể đút thử một tờ tiền.");
+    const status = page.locator(".bill-status");
+    await page.getByText(/máy ICT nối thẳng cổng RS232 đang trả lời/).waitFor();
+    await start.click();
+    await status.filter({ hasText: /Máy đã trả lời nhưng vẫn đang khóa nhận tiền/ }).or(prompt).waitFor();
+    assert.match(await status.innerText(), /vẫn đang khóa nhận tiền/);
+    assert.equal(await prompt.count(), 0);
+
+    await stop.click();
+    await page.evaluate(() => { window.ictBlockEnable = false; });
+    await start.click();
+    await prompt.waitFor();
+    await page.evaluate(() => window.receiveSerial([0x81, 0x40]));
+    await status.filter({ hasText: /Đang xác nhận tờ tiền/ }).waitFor();
+    assert.equal(await prompt.count(), 0);
+    assert.equal(await page.getByText(/Đút thử: đã nhận/).count(), 0);
+    await page.evaluate(() => window.receiveSerial([0x10]));
+    await page.getByText(/Đút thử: đã nhận/).waitFor();
+    assert.match(await page.getByText(/Đút thử: đã nhận/).innerText(), /10\.000/);
+    await stop.click();
+    await page.waitForFunction(() => !window.billEnabled() && window.commands.at(-1) === 0x5e);
   } finally { await page.close(); }
 });
 

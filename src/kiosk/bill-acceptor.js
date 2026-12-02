@@ -180,6 +180,7 @@ class BillAcceptor {
   // Cho trang cài đặt: cổng đang mở, lần cuối mạch / máy trả lời, số tiền mỗi xung mạch báo về.
   portName = "";
   lastReply = 0;
+  ictStatus = null;
   circuitPulse = 0;
   waitReply = null;
   probing = false;
@@ -260,6 +261,7 @@ class BillAcceptor {
     this.protocol = config.protocol;
     this.portName = describePort(port);
     this.lastReply = 0;
+    this.ictStatus = null;
     this.enabled = false;
     this.setStatus("Đã mở cổng, đang chờ thiết bị trả lời");
     this.readLoop(config);
@@ -302,11 +304,11 @@ class BillAcceptor {
     return null;
   }
   // Hỏi mạch / máy còn trả lời không (nút "Kiểm tra lại"): true / false; kiểu bàn phím: null (không hỏi được).
-  check(ms = 2500) {
-    this.checking ??= this.checkReply(ms).finally(() => { this.checking = null; });
+  check(ms = 2500, { quiet = false } = {}) {
+    this.checking ??= this.checkReply(ms, quiet).finally(() => { this.checking = null; });
     return this.checking;
   }
-  async checkReply(ms) {
+  async checkReply(ms, quiet) {
     if (this.keyboard) return null;
     const port = this.port;
     if (!port?.writable) return false;
@@ -322,7 +324,8 @@ class BillAcceptor {
     const request = () => ask().catch(() => answer(false));
     retry = setTimeout(request, ms * 0.6);
     request();
-    const ok = await answered;
+    const reply = await answered;
+    const ok = reply === true;
     clearTimeout(timer);
     clearTimeout(retry);
     this.waitReply = null;
@@ -331,7 +334,9 @@ class BillAcceptor {
       this.lastReply = 0;
       this.setEnabled(false).catch(() => {});
     }
-    this.setStatus(ok ? "Máy nhận tiền đang trả lời bình thường" : "Máy nhận tiền chưa trả lời — xem “Gỡ lỗi” trong hướng dẫn");
+    if (!ok || !quiet) this.setStatus(ok
+      ? "Máy nhận tiền đang trả lời bình thường"
+      : typeof reply === "string" ? reply : "Máy nhận tiền chưa trả lời — xem “Gỡ lỗi” trong hướng dẫn");
     return ok;
   }
   replied() {
@@ -390,6 +395,27 @@ class BillAcceptor {
     return this.enabled;
   }
 
+  // A successful write only reaches the adapter. The ICT must report ENABLE
+  // before the test panel or kiosk asks anyone to insert a bill.
+  async confirmIctAcceptance(isActive) {
+    if (this.enabled && this.ictStatus === ICT.ENABLE) return true;
+    const port = this.port;
+    this.enabled = false;
+    await this.write([ICT.ENABLE]);
+    if (!isActive() || this.port !== port) return false;
+    const replied = await this.check(undefined, { quiet: true });
+    if (!isActive() || this.port !== port) return false;
+    if (replied && this.ictStatus !== ICT.ENABLE) {
+      await this.setEnabled(false);
+      if (isActive()) this.setStatus("Máy đã trả lời nhưng vẫn đang khóa nhận tiền.");
+      return false;
+    }
+    if (!replied) return false;
+    this.enabled = true;
+    this.setStatus("Máy đã mở nhận tiền");
+    return true;
+  }
+
   // One owner (the payment screen or a test panel) verifies the device and
   // renews its permission to accept cash after a cable reconnect.
   watchAcceptance(onReady) {
@@ -398,9 +424,11 @@ class BillAcceptor {
       try {
         const connected = await this.connect();
         if (!active || this.pendingEscrow) return;
-        const ready = connected && (this.keyboard || await this.check());
+        const ready = connected && (this.keyboard || await this.check(undefined, { quiet: true }));
         if (!active) return;
-        const enabled = await this.setEnabled(Boolean(ready));
+        const enabled = ready && this.protocol === "ict" && !this.keyboard
+          ? await this.confirmIctAcceptance(() => active)
+          : await this.setEnabled(Boolean(ready));
         if (active) onReady(enabled);
       } catch {
         if (active) {
@@ -492,10 +520,13 @@ class BillAcceptor {
       this.pendingEscrow = null;
       this.setStatus("Máy đã trả lại tờ tiền");
     }
-    else if (ICT_STATUS_REPLIES.includes(byte) && this.waitReply) this.replied();
+    else if (ICT_STATUS_REPLIES.includes(byte) && this.waitReply) {
+      this.ictStatus = byte;
+      this.replied();
+    }
     else if (ICT_ERRORS[byte]) {
       this.lastReply = 0;
-      this.waitReply?.(false);
+      this.waitReply?.(ICT_ERRORS[byte]);
       this.setEnabled(false).catch(() => {});
       this.setStatus(ICT_ERRORS[byte]);
     }
