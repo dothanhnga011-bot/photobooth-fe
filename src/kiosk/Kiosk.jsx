@@ -132,7 +132,7 @@ export function Kiosk() {
     [detecting, setDetecting] = useState(0),
     [reading, setReading] = useState(0),
     [, setScanInfo] = useState(null),
-    // Bán lượt chụp tại máy: gói đã chọn và các tờ tiền đã nhận (giữ lại khi tải lại trang).
+    // Gói và tiền đã nhận trong tab hiện tại.
     [sale, setSaleState] = useState(readSale),
     [video, setVideo] = useState(null),
     [print, setPrint] = useState(null);
@@ -174,8 +174,8 @@ export function Kiosk() {
   rotationRef.current = manualCapture ? liveRotation : 0;
   const setSale = (next) => {
     setSaleState(next);
-    if (next) localStorage.setItem(SALE_KEY, JSON.stringify(next));
-    else localStorage.removeItem(SALE_KEY);
+    if (next) sessionStorage.setItem(SALE_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(SALE_KEY);
   };
   // Khách bỏ đi giữa chừng: về màn chờ. Đã nhận tiền thật thì giữ nguyên để nhân viên xử lý.
   const backToStart = () => {
@@ -1502,8 +1502,7 @@ export function Kiosk() {
   return (
     <KioskEntry
       onTap={() => {
-        // Còn tiền đã đút dở (tải lại trang): quay lại đúng màn đọc tiền. Phòng Selfbooth vào nhập mã
-        // (như Selfbooth); phòng photobooth tiếp tục lượt mua dở, không có thì chọn cách thanh toán.
+        // Tải lại trong cùng tab: tiếp tục lượt dở nếu có. Tab mới vào bước đầu theo loại phòng.
         if (selfbooth && !sale?.bills?.length) setCode("");
         goTo(sale?.bills?.length ? "pay"
           : selfbooth ? "code"

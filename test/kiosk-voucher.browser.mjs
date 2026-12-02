@@ -73,19 +73,21 @@ const booking = { _id: "booking-1", code: "123456", status: "checked_in", packag
   shots: 4, captureDuration: 10, photos: [] };
 
 // Máy chụp có thư mục ảnh (OPFS giả lập) và API giả: ping trả phòng, claim / sale mở lượt chụp.
-async function openKiosk(room, handlers = {}, { sale = null } = {}) {
-  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+async function openKiosk(room, handlers = {}, { sale = null, context = browser, webcam = false } = {}) {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1366, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript((sale) => {
+  await page.addInitScript(({ sale, webcam }) => {
+    if (webcam) localStorage.setItem("kiosk-webcam-test", "1");
     window.showDirectoryPicker = async () => navigator.storage.getDirectory();
-    // Lượt mua dở còn lưu trên máy (vd. từ lúc phòng còn là phòng đút tiền).
+    // Lượt mua dở trong tab (vd. từ lúc phòng còn là phòng đút tiền).
     if (sale && !sessionStorage.getItem("sale-seeded")) {
-      localStorage.setItem("kiosk-sale", JSON.stringify(sale));
+      sessionStorage.setItem("kiosk-sale", JSON.stringify(sale));
       sessionStorage.setItem("sale-seeded", "1");
     }
-  }, sale);
+  }, { sale, webcam });
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const handler = Object.entries(handlers).find(([end]) => path.endsWith(end));
@@ -97,11 +99,13 @@ async function openKiosk(room, handlers = {}, { sale = null } = {}) {
   const pinged = page.waitForResponse((r) => r.url().endsWith("/api/kiosk/ping"));
   await page.goto(base);
   await pinged;
-  await page.getByText("Cài đặt máy chụp (nhân viên)").click();
-  await page.getByRole("button", { name: "Chọn thư mục ảnh" }).click();
-  await page.getByRole('button', { name: 'Đóng thông báo' }).first().waitFor();
-  await page.getByRole('button', { name: 'Đóng thông báo' }).evaluateAll(buttons => buttons.forEach(button => button.click()));
-  await page.locator('.toast').waitFor({ state: 'detached' });
+  if (!webcam) {
+    await page.getByText("Cài đặt máy chụp (nhân viên)").click();
+    await page.getByRole("button", { name: "Chọn thư mục ảnh" }).click();
+    await page.getByRole('button', { name: 'Đóng thông báo' }).first().waitFor();
+    await page.getByRole('button', { name: 'Đóng thông báo' }).evaluateAll(buttons => buttons.forEach(button => button.click()));
+    await page.locator('.toast').waitFor({ state: 'detached' });
+  }
   await page.getByRole("button", { name: "Chạm để bắt đầu" }).click();
   return { page, errors };
 }
@@ -204,23 +208,79 @@ const staleSale = (bills = []) => ({
   prints: 4, extraPrintPrice: 20000, stage: "pay", requestKey: "stale-key", bills,
 });
 
+test("closing the Photobooth tab after a cash sale error starts a new checkout at zero", async () => {
+  const context = await browser.newContext();
+  const sales = [];
+  const room = { _id: "room-1", flip: "device", kind: "photobooth", cashCheckoutReady: true };
+  const handlers = {
+    "/kiosk/sale": (route, body) => {
+      sales.push(body);
+      if (sales.length === 1) return route.fulfill({ status: 409, json: { message: "Giá vừa thay đổi." } });
+      return route.fulfill({ status: 201, json: { booking, captureToken: "fixture-capture", accessToken: "fixture-album" } });
+    },
+  };
+  const chooseCash = async (page) => {
+    await page.getByRole("heading", { name: "Chọn cách thanh toán" }).waitFor();
+    await page.getByRole("button", { name: /Tiền mặt/ }).click();
+    await page.getByRole("button", { name: /Khung to/ }).click();
+    await page.getByRole("button", { name: /Tiếp tục/ }).click();
+    await page.getByRole("button", { name: /Thanh toán tiền mặt/ }).click();
+    await page.getByRole("heading", { name: "Đút tiền để bắt đầu chụp" }).waitFor();
+  };
+  const insertBill = (page) => page.keyboard.press("1");
+  try {
+    const first = await openKiosk(room, handlers, { context, webcam: true });
+    await first.page.evaluate(() => {
+      localStorage.setItem("kiosk-bill", JSON.stringify({ protocol: "keyboard", pulseValue: 50000 }));
+    });
+    await chooseCash(first.page);
+    await insertBill(first.page);
+    await first.page.locator(".pay-received").filter({ hasText: "50.000" }).waitFor();
+
+    await first.page.reload();
+    await first.page.getByRole("button", { name: "Chạm để bắt đầu" }).click();
+    await first.page.getByRole("heading", { name: "Đút tiền để bắt đầu chụp" }).waitFor();
+    assert.match(await first.page.locator(".pay-received").innerText(), /50\.000/);
+    await insertBill(first.page);
+    await first.page.getByText("Giá vừa thay đổi.").first().waitFor();
+    assert.equal(sales.length, 1);
+    // Dữ liệu của bản cũ có thể vẫn còn trên cùng trình duyệt.
+    await first.page.evaluate(() => localStorage.setItem("kiosk-sale", sessionStorage.getItem("kiosk-sale")));
+    await first.page.close();
+
+    const second = await openKiosk(room, handlers, { context, webcam: true });
+    await chooseCash(second.page);
+    assert.match(await second.page.locator(".pay-received").innerText(), /^0\s*₫$/);
+    await insertBill(second.page);
+    await second.page.locator(".pay-received").filter({ hasText: "50.000" }).waitFor();
+    assert.equal(sales.length, 1);
+    await insertBill(second.page);
+    await second.page.getByRole("heading", { name: "Sẵn sàng chụp chưa?" }).waitFor();
+    assert.equal(sales.length, 2);
+    assert.notEqual(sales[1].requestKey, sales[0].requestKey);
+    assert.deepEqual(sales[1].bills.map((bill) => bill.amount), [50000, 50000]);
+    assert.equal(sales[1].skip, false);
+    assert.deepEqual([...first.errors, ...second.errors], []);
+  } finally { await context.close(); }
+});
+
 test("a selfbooth room drops a cash sale left from the photobooth flow and opens the code screen", async () => {
   const { page, errors } = await openKiosk({ _id: "room-1", flip: "device", kind: "selfbooth" }, {}, { sale: staleSale() });
   try {
     await page.getByRole("heading", { name: "Nhập mã Selfbooth" }).waitFor();
     assert.equal(await page.locator(".pay-screen").count(), 0);
-    assert.equal(await page.evaluate(() => localStorage.getItem("kiosk-sale")), null, "the stale sale is gone");
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("kiosk-sale")), null, "the stale sale is gone");
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });
 
-test("money already inserted is never dropped: the bill screen comes back even in a selfbooth room", async () => {
+test("the same tab keeps inserted cash even if the room switches to selfbooth", async () => {
   const bills = [{ amount: 50000, at: "2026-10-30T13:00:00.000Z" }];
   const { page, errors } = await openKiosk({ _id: "room-1", flip: "device", kind: "selfbooth" }, {}, { sale: staleSale(bills) });
   try {
     await page.getByRole("heading", { name: "Thanh toán tiền mặt" }).waitFor();
     assert.match(await page.locator(".pay-board").innerText(), /50\.000/);
-    assert.notEqual(await page.evaluate(() => localStorage.getItem("kiosk-sale")), null);
+    assert.notEqual(await page.evaluate(() => sessionStorage.getItem("kiosk-sale")), null);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

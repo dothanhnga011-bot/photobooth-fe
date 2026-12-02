@@ -27,10 +27,10 @@ export function deviceRoom(token) {
 export const phaseOf = (s) =>
   !s ? null : s.phase || (s.booking.captureStartedAt ? "shoot" : "ready");
 export const secondsUntil = (at) => Math.max(0, Math.ceil(((at || 0) - Date.now()) / 1000));
-// Lượt mua tiền mặt dở dang (đã chọn gói / số tờ / tiền đã đút), lưu trên máy để tải lại trang vẫn còn.
+// Lượt mua dở chỉ thuộc tab thanh toán. Tải lại tab có thể tiếp tục, mở tab mới bắt đầu lượt khác.
 export function readSale() {
   try {
-    return JSON.parse(localStorage.getItem(SALE_KEY)) || null;
+    return JSON.parse(sessionStorage.getItem(SALE_KEY)) || null;
   } catch {
     return null;
   }
