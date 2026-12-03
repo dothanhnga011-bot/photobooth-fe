@@ -208,6 +208,62 @@ const staleSale = (bills = []) => ({
   prints: 4, extraPrintPrice: 20000, stage: "pay", requestKey: "stale-key", bills,
 });
 
+test("Photobooth lets a guest cancel the timer, then fires the verified camera port once", async () => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    localStorage.setItem("kiosk-shutter-delay", "3");
+    localStorage.setItem("kiosk-sound", "0");
+    localStorage.setItem("serial-port-shutter", JSON.stringify({ vendor: 0x2341, product: 0x8036, index: 0 }));
+    window.shutterCommands = [];
+    const port = {
+      getInfo: () => ({ usbVendorId: 0x2341, usbProductId: 0x8036 }),
+      async open() {
+        let output;
+        this.readable = new ReadableStream({ start(controller) { output = controller; } });
+        this.writable = new WritableStream({ write(bytes) {
+          const command = new TextDecoder().decode(bytes).trim();
+          window.shutterCommands.push(command);
+          const reply = command === "SHUTTER?" ? "SHUTTER READY" : command === "SHOOT" ? "SHOT" : "";
+          if (reply) output.enqueue(new TextEncoder().encode(reply + "\r\n"));
+        } });
+      },
+      async close() { this.readable = null; this.writable = null; },
+    };
+    Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [port] } });
+  });
+  try {
+    const { page, errors } = await openKiosk({ _id: "room-1", kind: "photobooth" }, {
+      "/kiosk/claim": (route) => route.fulfill({ json: { booking, captureToken: "camera", accessToken: "album" } }),
+      "/kiosk/start": (route) => {
+        const now = Date.now();
+        return route.fulfill({ json: { serverTime: now, booking: { ...booking,
+          captureStartedAt: new Date(now).toISOString(), captureEndsAt: new Date(now + 600000).toISOString() } } });
+      },
+    }, { context });
+    await page.getByRole("button", { name: /Nhập mã/ }).click();
+    await page.getByRole("textbox", { name: "Mã chụp" }).fill("123456");
+    await page.getByRole("button", { name: /Xác nhận mã/ }).click();
+    await page.getByRole("button", { name: "Bắt đầu chụp" }).click();
+    const timed = page.getByRole("button", { name: /Chụp sau 3s/ });
+    const cancel = page.getByRole("button", { name: "Hủy hẹn giờ" });
+    await page.evaluate(() => localStorage.setItem("serial-port-bill", localStorage.getItem("serial-port-shutter")));
+    await timed.click();
+    await page.getByText("Hãy chọn cổng riêng của mạch chụp.").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.shutterCommands), []);
+    await page.evaluate(() => localStorage.removeItem("serial-port-bill"));
+    await timed.click();
+    await cancel.click();
+    assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?"]);
+    await timed.click();
+    await cancel.waitFor();
+    assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?", "SHUTTER?"]);
+    await page.locator(".shoot-end-wrap").getByRole("status").filter({ hasText: "Đang nhận ảnh" }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?", "SHUTTER?", "SHOOT"]);
+    assert.equal(await timed.isDisabled(), true);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
 test("closing the Photobooth tab after a cash sale error starts a new checkout at zero", async () => {
   const context = await browser.newContext();
   const sales = [];

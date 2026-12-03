@@ -19,7 +19,7 @@ const skewText = (minutes) => {
   return `${m} phút`;
 };
 // Nhân viên thử cả chuỗi dây bấm → phần mềm nhận ảnh → thư mục → máy chụp, không cần mã vé.
-export function FolderCheck({ folder, kind }) {
+export function FolderCheck({ folder, kind, capture, captureDisabled = false }) {
   const profile = cameraProfile(kind);
   const [check, setCheck] = useState(null);
   const run = useRef(0);
@@ -32,8 +32,15 @@ export function FolderCheck({ folder, kind }) {
     const turn = ++run.current;
     const live = () => turn === run.current;
     const before = new Set();
+    setCheck({ status: "preparing" });
     try {
       for await (const [path] of listCameraFiles(folder)) before.add(path);
+      if (!live()) return;
+      if (capture && !(await capture(() => live() && !document.hidden))) {
+        if (live()) setCheck(null);
+        return;
+      }
+      if (!live()) return;
       const end = Date.now() + CHECK_SECONDS * 1000;
       const raws = new Map();
       let last = null;
@@ -90,18 +97,21 @@ export function FolderCheck({ folder, kind }) {
   };
   return (
     <div className="kiosk-folder-check" aria-live="polite">
-      {check?.status === "waiting" ? (
+      {check?.status === "preparing" || check?.status === "waiting" ? (
         <div className="kiosk-check-waiting">
           <p>
-            <span className="spinner" aria-hidden="true" /> Bấm dây chụp trên {profile.label}… còn {check.left}s
+            <span className="spinner" aria-hidden="true" />{" "}
+            {check.status === "preparing" ? (capture ? "Đang chụp thử…" : "Đang kiểm tra thư mục ảnh…")
+              : capture ? `Đang chờ JPEG mới… còn ${check.left}s`
+                : `Bấm dây chụp trên ${profile.label}… còn ${check.left}s`}
           </p>
           <Button type="button" className="outline small" onClick={stopCheck}>
             Dừng thử
           </Button>
         </div>
       ) : (
-        <Button type="button" className="small" onClick={start}>
-          <Camera /> Thử nhận ảnh từ máy ảnh
+        <Button type="button" className="small" onClick={start} disabled={captureDisabled}>
+          <Camera aria-hidden="true" /> {capture ? "Chụp thử và kiểm tra JPEG" : "Thử nhận ảnh từ máy ảnh"}
         </Button>
       )}
       {check?.status === "ok" && (
@@ -109,8 +119,8 @@ export function FolderCheck({ folder, kind }) {
           <img src={check.preview} alt="Ảnh thử vừa nhận từ máy ảnh" />
           <div>
             <p>
-              <b>Đã nhận {check.name}</b> ({check.width} × {check.height}). Máy
-              chụp sẵn sàng — khách bấm chụp là ảnh vào album.
+              <b>Đã nhận {check.name}</b> ({check.width} × {check.height}).
+              {!capture && " Máy chụp sẵn sàng — khách bấm chụp là ảnh vào album."}
             </p>
             {Math.abs(check.skew) >= 2 && (
               <small>
@@ -125,7 +135,10 @@ export function FolderCheck({ folder, kind }) {
       {check?.status === "raw" && (
         <p className="kiosk-check-result is-warn">{RAW_ONLY_MESSAGE}</p>
       )}
-      {check?.status === "timeout" && (
+      {check?.status === "timeout" && capture && (
+        <p className="kiosk-check-result is-warn">Chưa thấy JPEG mới. Kiểm tra máy ảnh, X Acquire và thư mục đã chọn.</p>
+      )}
+      {check?.status === "timeout" && !capture && (
         <div className="kiosk-check-result is-warn">
           <p>
             Sau {CHECK_SECONDS} giây chưa có ảnh mới trong thư mục “
@@ -144,7 +157,7 @@ export function FolderCheck({ folder, kind }) {
       )}
       {check?.status === "error" && (
         <p className="kiosk-check-result is-warn">
-          Không đọc được thư mục ảnh: {check.message}
+          {capture ? check.message : `Không đọc được thư mục ảnh: ${check.message}`}
         </p>
       )}
     </div>

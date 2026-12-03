@@ -29,6 +29,34 @@
     font-style: normal;
     font-weight: 700;
   }
+  .kiosk-shutter-settings {
+    border: 1px solid rgb(120 90 72 / 30%);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .kiosk-shutter-settings > summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .kiosk-shutter-settings > summary > span {
+    font-size: 12px;
+  }
+  .kiosk-shutter-settings[open] > summary > svg:last-child {
+    transform: rotate(180deg);
+  }
+  .kiosk-shutter-controls {
+    display: grid;
+    gap: 12px;
+    padding-top: 12px;
+  }
+  .kiosk-shutter-delay {
+    display: grid;
+    gap: 4px;
+    max-width: 200px;
+  }
   .kiosk-shutter-status {
     margin: 0;
     padding: 10px 12px;

@@ -502,6 +502,10 @@
     justify-items: center;
     gap: 6px;
   }
+  .shoot-end.shoot-timed:not(:disabled) {
+    background: #fff5e9;
+    color: #422b20;
+  }
   .shoot-end-wrap small {
     color: var(--mellow-muted, #7a5a48);
     font-size: 14px;

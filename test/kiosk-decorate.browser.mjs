@@ -66,6 +66,7 @@ const fixture = `
   import { MemoryRouter } from 'react-router-dom';
   import { StudioContext, ToastProvider } from '/src/studio.jsx';
   import { Kiosk } from '/src/kiosk/Kiosk.jsx';
+  import { KioskEntry } from '/src/kiosk/KioskEntry.jsx';
   import { KioskCode } from '/src/kiosk/KioskSale.jsx';
   import { KioskSettings } from '/src/kiosk/KioskSettings.jsx';
   import { BillAcceptorManager } from '/src/admin/bill-acceptor.jsx';
@@ -88,9 +89,22 @@ const fixture = `
   window.showCodeScreen = () => root.render(wrap(React.createElement('main', { className: 'kiosk-shell' },
     React.createElement(KioskCode, { code: '123456', setCode: () => {}, onSubmit: event => event.preventDefault(),
       onBack: () => {}, device: 'fixture', cameraReady: true }))));
-  window.showCameraSetup = kind => root.render(wrap(React.createElement('main', { className: 'kiosk-shell' },
-    React.createElement(KioskSettings, { cameras: [{ deviceId: 'hdmi', label: 'USB Video' }], cameraId: 'hdmi',
-      roomInfo: { kind }, zoom: 0, mirror: true, toast: { success() {}, error() {} } }))));
+  function CameraSetup({ kind, testShutter }) {
+    const [seconds, setSeconds] = React.useState(() => Number(localStorage.getItem('kiosk-shutter-delay')));
+    const shutterTimer = testShutter ? { seconds, onChange: (value) => {
+      localStorage.setItem('kiosk-shutter-delay', String(value)); setSeconds(value);
+    } } : null;
+    return React.createElement(KioskSettings, {
+      cameras: [{ deviceId: 'hdmi', label: 'USB Video' }], cameraId: 'hdmi', roomInfo: { kind },
+      zoom: 0, mirror: true, toast: { success() {}, error() {} }, shutterTimer,
+      folder: testShutter ? window.testShutterFolder : null, folderAccess: testShutter ? 'granted' : 'none',
+    });
+  }
+  window.showCameraSetup = (kind, testShutter = false) => {
+    const setup = React.createElement(CameraSetup, { kind, testShutter });
+    root.render(wrap(testShutter ? React.createElement(KioskEntry, null, setup)
+      : React.createElement('main', { className: 'kiosk-shell' }, setup)));
+  };
   // Thiết lập → Máy nhận tiền (trang quản trị), như trong khung admin.
   window.showBillPage = () => root.render(wrap(React.createElement('main', { className: 'admin-shell', style: { display: 'block', padding: 20 } },
     React.createElement(BillAcceptorManager, { notify() {} }))));
@@ -681,6 +695,105 @@ test("the kiosk keeps only the bill acceptor status and a quick test; setup live
     assert.match(await box.innerText(), /Quản trị → Thiết lập → Máy nhận tiền/);
     assert.equal(await box.getByRole('button', { name: 'Kết nối máy nhận tiền' }).count(), 0, "connecting moved to the admin page");
     assert.equal(await box.getByRole('button', { name: 'Thử nhận tiền' }).count(), 0, "no test before the port is open");
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test("shutter settings verify the saved Arduino, recover after reconnect and confirm the actual JPEG", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const cash = { getInfo: () => ({ usbVendorId: 0x067b, usbProductId: 0x23a3 }) };
+    localStorage.setItem("serial-port-bill", JSON.stringify({ vendor: 0x067b, product: 0x23a3, index: 0 }));
+    let available = true, photo;
+    window.shutterPermissionRequests = 0;
+    window.shutterCommands = [];
+    window.chooseCashPort = true;
+    const arduino = {
+      getInfo: () => ({ usbVendorId: 0x2341, usbProductId: 0x8036 }),
+      async open() {
+        let stream;
+        this.readable = new ReadableStream({ start(controller) { stream = controller; } });
+        this.writable = new WritableStream({ async write(bytes) {
+          const command = new TextDecoder().decode(bytes).trim();
+          window.shutterCommands.push(command);
+          if (command === "SHOOT") {
+            const canvas = document.createElement("canvas");
+            canvas.width = 32;
+            canvas.height = 24;
+            const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg"));
+            photo = new File([jpeg], "FUJI001.JPG", { type: "image/jpeg" });
+          }
+          const reply = command === "SHOOT" ? "SHOT" : "SHUTTER READY";
+          stream.enqueue(new TextEncoder().encode(reply + "\r\n"));
+        } });
+      },
+      async close() { this.readable = this.writable = null; },
+    };
+    const serial = Object.assign(new EventTarget(), {
+      getPorts: async () => available ? [cash, arduino] : [cash],
+      requestPort: async () => {
+        window.shutterPermissionRequests++;
+        return window.chooseCashPort ? cash : arduino;
+      },
+    });
+    Object.defineProperty(navigator, "serial", { value: serial });
+    window.replugShutter = (connected) => {
+      available = connected;
+      serial.dispatchEvent(new Event(connected ? "connect" : "disconnect"));
+    };
+    window.testShutterFolder = { name: "X Acquire", kind: "directory", async *entries() {
+      if (photo) yield [photo.name, { kind: "file", getFile: async () => photo }];
+    } };
+  });
+  const openSettings = async () => {
+    await page.evaluate(() => window.showCameraSetup("photobooth", true));
+    await page.getByText("Cài đặt máy chụp (nhân viên)").click();
+    await page.getByText("Hẹn giờ chụp", { exact: true }).click();
+  };
+  const onScreen = page.locator(".kiosk-shutter-settings");
+  const connected = onScreen.getByText(/Mạch đã phản hồi.*Arduino/);
+  const connect = onScreen.getByRole("button", { name: "Kết nối mạch chụp" });
+  const testCapture = onScreen.getByRole("button", { name: "Chụp thử và kiểm tra JPEG" });
+  const delay = onScreen.getByLabel("Đếm ngược mỗi tấm");
+  try {
+    await page.goto(base);
+    await openSettings();
+    await connect.click();
+    await onScreen.getByText("Hãy chọn cổng riêng của mạch chụp.").waitFor();
+    assert.equal(await testCapture.isDisabled(), true);
+    assert.equal(await page.evaluate(() => localStorage.getItem("serial-port-shutter")), null);
+    await page.evaluate(() => { window.chooseCashPort = false; });
+    await connect.click();
+    await connected.waitFor();
+    await testCapture.click();
+    await onScreen.getByText("Đã nhận FUJI001.JPG").waitFor();
+    await delay.selectOption("5");
+    assert.match(await onScreen.locator(":scope > summary").innerText(), /5 giây/);
+
+    await page.evaluate(() => window.replugShutter(false));
+    await onScreen.getByText(/Chưa nhận được cổng mạch chụp/).waitFor();
+    assert.equal(await testCapture.isDisabled(), true);
+    await delay.selectOption("0");
+    await page.evaluate(() => window.replugShutter(true));
+    await connected.waitFor();
+    await delay.selectOption("10");
+    assert.equal(await page.evaluate(() => window.shutterPermissionRequests), 2);
+    assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?", "SHUTTER?", "SHOOT", "SHUTTER?"]);
+    await onScreen.screenshot({ path: join(tmpdir(), "photobooth-shutter-settings-390.png") });
+    const overflow = await onScreen.evaluate((panel) => [...panel.querySelectorAll("summary, button, select, img")]
+      .filter((element) => element.getBoundingClientRect().right > innerWidth + 1)
+      .map((element) => element.textContent || element.tagName));
+    assert.deepEqual(overflow, []);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+    await page.reload();
+    await openSettings();
+    await connected.waitFor();
+    assert.equal(await delay.inputValue(), "10");
+    assert.equal(await page.evaluate(() => window.shutterPermissionRequests), 0);
+    assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?"]);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

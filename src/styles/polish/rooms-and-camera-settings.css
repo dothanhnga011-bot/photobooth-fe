@@ -90,6 +90,21 @@
   background: #2b2617;
   color: #f3dfa8;
 }
+.kiosk-shutter-controls .kiosk-check-result.is-ok {
+  border-color: #b4d4bf;
+  background: #e8f3eb;
+  color: #234b35;
+}
+.kiosk-shutter-controls .kiosk-check-result.is-ok p {
+  margin: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.kiosk-shutter-controls .kiosk-check-result.is-warn {
+  border-color: #e8c88f;
+  background: #fdf0dd;
+  color: #71450d;
+}
 .kiosk-folder .kiosk-check-result.is-warn p {
   color: #f3dfa8;
 }

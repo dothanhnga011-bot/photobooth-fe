@@ -245,6 +245,14 @@ phiên bản và phần mềm Fujifilm đang cài, nên cần thử trên đúng
    xem trước. Bấm **Thử nhận ảnh từ máy ảnh**, rồi bấm dây; chỉ đón khách khi JPEG thử hiện
    trong kiosk.
 
+### Hẹn giờ chụp trong phòng Photobooth
+
+1. Nạp [chương trình Arduino](hardware/bill-acceptor-pulse/bill-acceptor-pulse.ino) cho mạch chụp riêng. Nối đầu ra opto vào cổng remote 2,5 mm của X‑T3 theo sơ đồ trong chương trình. Dùng USB riêng cho mạch chụp và giữ USB máy ảnh cho X Acquire.
+2. Trên X‑T3, chọn **Single shooting**, **Mechanical Shutter** và tắt **Self-Timer**. Màn trập cơ phát tiếng thật khi chụp, ảnh gốc về thư mục X Acquire.
+3. Trong **Cài đặt máy chụp → Hẹn giờ chụp**, bấm **Kết nối mạch chụp** và chọn Arduino. Khi mạch đã phản hồi, bấm **Chụp thử và kiểm tra JPEG** để thấy ảnh thử từ thư mục X Acquire. Chọn 3, 5 hoặc 10 giây.
+   Trang nhớ cổng đã cấp quyền và kiểm tra lại khi mở cài đặt hoặc cắm lại USB. Dùng **Đổi cổng** nếu thay mạch.
+4. Khách bấm **Chụp sau …s** trong lượt đang chụp. Mỗi lần đếm ngược chụp một tấm. Chọn **Tắt** để chỉ dùng dây bấm.
+
 ### Ảnh hiện lên nhanh sau khi bấm chụp
 
 Cả phòng Photobooth và Selfbooth làm theo cùng thứ tự để khách thấy ảnh sớm nhất:
