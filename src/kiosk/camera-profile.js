@@ -42,7 +42,7 @@ export function cameraProfile(kind) {
     manualUrl: "https://fujifilm-dsc.com/en/manual/x-s10/connections/computer/index.html",
     steps: [
       "Cắm USB dữ liệu từ Fujifilm vào PC, micro-HDMI vào thẻ ghi hình và dây bấm tương thích RR-100; bật máy ảnh.",
-      `Chọn USB TETHER SHOOTING AUTO, FINE hoặc FINE + RAW, định dạng JPEG và Color space = sRGB. Chọn Single shooting và tắt Auto power off${selfbooth ? ", Self-Timer" : ""}. X-S10 cần firmware hỗ trợ tether; X-S20 chọn JPEG thay vì HEIF.`,
+      "Chọn USB TETHER SHOOTING AUTO, FINE hoặc FINE + RAW, định dạng JPEG và Color space = sRGB; chọn Single shooting, tắt self-timer/Auto power off. X-S10 cần firmware hỗ trợ tether; X-S20 chọn JPEG thay vì HEIF.",
       `Mở FUJIFILM X Acquire, chọn tự tải JPEG vào ${folder}; đóng gPhoto2, darktable và chương trình khác đang giữ USB máy ảnh.`,
       ...common,
     ],

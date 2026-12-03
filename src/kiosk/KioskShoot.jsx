@@ -140,7 +140,6 @@ export function KioskShoot({
   mirror = false,
   rotation = 0,
   minShots = 1,
-  shutterTimer = null,
 }) {
   const portrait = usePortrait();
   const t = useKioskText();
@@ -157,13 +156,11 @@ export function KioskShoot({
   const shooting = phase === "shoot" && !ending;
   const full = Boolean(quota) && taken >= quota;
   const testing = Boolean(webcam?.on && ready);
-  const shotTimerCount = shutterTimer?.shot?.count;
-  const snapCount = shotTimerCount || webcam?.count;
   const centerCount =
     showCountdown && phase === "ready"
       ? preCount
-      : snapCount
-        ? snapCount
+      : webcam?.count
+        ? webcam.count
         : showCountdown && shooting && sessionLeft > 0 && sessionLeft <= 3
           ? sessionLeft : null;
   // Thử máy bằng webcam (không có dây bấm): bấm phím Space / Enter để chụp.
@@ -234,7 +231,7 @@ export function KioskShoot({
         </>}
         {showPhoto && <Latest shot={latestShot} number={shots.length} receiving={latestReceiving} full />}
         {centerCount ? (
-          <strong className="shoot-count" key={`${phase}-${snapCount ? "snap" : ""}${centerCount}`} role="timer" aria-live="assertive">
+          <strong className="shoot-count" key={`${phase}-${webcam?.count ? "snap" : ""}${centerCount}`} role="timer" aria-live="assertive">
             {centerCount}
           </strong>
         ) : null}
@@ -302,21 +299,7 @@ export function KioskShoot({
           </ol>}
           {phase === "shoot" && !ending && (
             <div className="shoot-end-wrap">
-              {shutterTimer && <>
-                {shotTimerCount || (shutterTimer.automatic && shutterTimer.shot) ? (
-                  <Button className="shoot-end shoot-timed" onClick={shutterTimer.onCancel}>
-                    {shutterTimer.automatic ? "Dừng tự chụp" : "Hủy hẹn giờ"}
-                  </Button>
-                ) : (
-                  <Button className="shoot-end shoot-timed" onClick={shutterTimer.onShoot}
-                    disabled={shutterTimer.disabled || !!shutterTimer.shot || (quota > 0 && shown >= quota)}>
-                    <PiCameraBold aria-hidden="true" /> {shutterTimer.automatic ? "Bắt đầu tự chụp" : `Chụp sau ${shutterTimer.seconds}s`}
-                  </Button>
-                )}
-                {shutterTimer.shot?.status && <small role="status">{shutterTimer.shot.status}</small>}
-              </>}
-              <button type="button" className="shoot-end" onClick={onEnd}
-                disabled={!enough || shutterTimer?.shot?.pendingPhoto} aria-label="Chụp xong, chọn ảnh">
+              <button type="button" className="shoot-end" onClick={onEnd} disabled={!enough} aria-label="Chụp xong, chọn ảnh">
                 <PiCheckBold aria-hidden="true" />
                 <span>Chụp xong</span>
               </button>

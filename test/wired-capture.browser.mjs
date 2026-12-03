@@ -88,6 +88,8 @@ async function booth(phase, { selfbooth = false, deferStart = false } = {}) {
       : path.endsWith("/health") ? { ok: true } : { booking } });
   });
   await page.addInitScript(({ booking, phase }) => {
+    localStorage.setItem("kiosk-shutter-delay", "auto-5");
+    localStorage.setItem("serial-port-shutter", JSON.stringify({ vendor: 0x2341, product: 0x8036, index: 0 }));
     sessionStorage.setItem("photo-capture-fixture-device", JSON.stringify({
       captureToken: "fixture-capture", accessToken: "fixture-album", booking,
       phase, mode: "timer", modeEndsAt: Date.now() - 1000,
@@ -104,7 +106,7 @@ test("old timer selection resumes in cable mode without sending a camera command
     // Màn chụp sạch: không có chữ hướng dẫn bấm dây đè lên hình trực tiếp.
     await b.page.getByRole("button", { name: "Chụp xong, chọn ảnh" }).waitFor();
     assert.equal(await b.page.getByText("Nhấn nút trên dây bấm để chụp").count(), 0);
-    assert.equal(await b.page.getByRole("button", { name: /Hẹn giờ/ }).count(), 0);
+    assert.equal(await b.page.getByRole("button", { name: /hẹn giờ|tự chụp|chụp sau/i }).count(), 0);
     assert.equal(await b.page.getByRole("button", { name: "Bấm chụp", exact: true }).count(), 0);
     await b.page.keyboard.press("Space");
     await b.page.keyboard.press("Enter");
@@ -119,6 +121,7 @@ test("active old timer session cannot trigger another automatic exposure", async
     // Màn chụp sạch: không có chữ hướng dẫn bấm dây đè lên hình trực tiếp.
     await b.page.getByRole("button", { name: "Chụp xong, chọn ảnh" }).waitFor();
     assert.equal(await b.page.getByText("Nhấn nút trên dây bấm để chụp").count(), 0);
+    assert.equal(await b.page.getByRole("button", { name: /hẹn giờ|tự chụp|chụp sau/i }).count(), 0);
     const restored = await b.page.evaluate(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")));
     assert.equal(restored.mode, "remote");
     await b.page.waitForTimeout(1100);

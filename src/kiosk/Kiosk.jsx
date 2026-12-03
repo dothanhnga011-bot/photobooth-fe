@@ -63,10 +63,6 @@ import {
   kioskPrintState,
 } from "./compose.js";
 import { billAcceptor } from "./bill-acceptor.js";
-import {
-  AUTO_SHUTTER_MODE, AUTO_SHUTTER_SECONDS, hasShutterPort, readShutterMode,
-  SHUTTER_DELAY_KEY, shutterSupported, withShutterRelease,
-} from "./shutter.js";
 import { KioskDone } from "./KioskDone.jsx";
 import { KioskEntry } from "./KioskEntry.jsx";
 import { KioskSettings } from "./KioskSettings.jsx";
@@ -103,10 +99,6 @@ export function Kiosk() {
     [session, setSession] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [shutterMode, setShutterMode] = useState(readShutterMode);
-  const [timedShot, setTimedShot] = useState(null);
-  const shutterJob = useRef(null);
-  const startAutomaticFor = useRef(null);
   const [mirror, setMirror] = useState(
       () => localStorage.getItem(MIRROR_KEY) !== "0",
     ),
@@ -440,7 +432,6 @@ export function Kiosk() {
     } catch {}
     return () => {
       alive.current = false;
-      shutterJob.current?.abort();
       // eslint-disable-next-line react-hooks/exhaustive-deps -- request là bộ đếm lượt (không phải phần tử DOM)
       request.current++;
       stream.current?.getTracks().forEach((t) => t.stop());
@@ -562,7 +553,6 @@ export function Kiosk() {
   }
   // Mã vé đã mở ở máy chụp khác, bị hủy hoặc phiên quá hạn: trả máy về màn chờ.
   function leaveSession(message) {
-    shutterJob.current?.abort();
     clearTimeout(finishRetry.current.timer);
     finishRetry.current = { at: 0, failures: 0, timer: null };
     stop();
@@ -597,15 +587,10 @@ export function Kiosk() {
     }), "zoom");
     shown.current = {};
   }
-  // Chế độ tự chụp chỉ khởi động khi khách bấm, kể cả khi một phiên được khôi phục sau tải lại.
+  // Phòng Photobooth có màn chuẩn bị trước khi mở lượt; Selfbooth mở lượt ngay.
   function beginShooting() {
     const s = current.current;
     if (!s?.waitingStart || phaseOf(s) !== "ready") return;
-    if (automaticShutter && canUseTimer) {
-      startAutomaticFor.current = s.captureToken;
-      patch({ waitingStart: false, phase: "shoot", readyEndsAt: undefined });
-      return;
-    }
     patch({ waitingStart: false, readyEndsAt: manualCapture ? undefined : Date.now() + READY_SECONDS * 1000 });
   }
   // Both rooms use the physical shutter cable and full-size JPEGs from transfer software.
@@ -991,92 +976,10 @@ export function Kiosk() {
   const shots = useMemo(() => shotsOf(session), [session, pending]);
   const taken = shots.length;
   const shotQuota = manualCapture ? 0 : Number(session?.booking.shots) || 0;
-  const shutterRoom = roomInfo?.kind === "photobooth" && !manualCapture;
-  const automaticShutter = shutterMode === AUTO_SHUTTER_MODE;
-  const shutterDelay = automaticShutter ? AUTO_SHUTTER_SECONDS : shutterMode;
-  const canUseTimer = shutterRoom && !webcamTest && shutterSupported && shutterDelay > 0 && hasShutterPort();
-
-  async function takeTimedShot() {
-    const s = current.current;
-    if (!canUseTimer || shutterJob.current) return;
-    const savedPhotos = () => new Set(shotsOf(current.current).map(({ key }) => key));
-    const hasRoomForPhoto = () => {
-      if (!shotQuota) return true;
-      const seen = savedPhotos();
-      for (const { token, key, id } of arrivalsRef.current) {
-        if (token === s?.accessToken) seen.add(id || key);
-      }
-      return seen.size < shotQuota;
-    };
-    const inSession = () => alive.current && !endingRef.current &&
-      document.visibilityState === "visible" && phaseOf(current.current) === "shoot" &&
-      !webcamRef.current && sameKioskSession(s, current.current);
-    const canShoot = (seconds) => inSession() &&
-      new Date(current.current.booking.captureEndsAt).getTime() > serverNow() + seconds * 1000 + 500 &&
-      hasRoomForPhoto();
-    if (!canShoot(shutterDelay)) return;
-    const job = new AbortController();
-    shutterJob.current = job;
-    const active = () => !job.signal.aborted && inSession();
-    const onVisibility = () => { if (document.hidden) job.abort(); };
-    document.addEventListener("visibilitychange", onVisibility);
-    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    const photoArrived = ({ before }) => [...savedPhotos()].some((key) => !before.has(key));
-    const waitForPhoto = async (shot) => {
-      if (photoArrived(shot)) return true;
-      if (active()) setTimedShot({ status: "Đang nhận ảnh…", pendingPhoto: true });
-      while (active()) {
-        if (photoArrived(shot)) return true;
-        if (performance.now() >= shot.deadline) throw new Error("Chưa nhận được ảnh. Kiểm tra X Acquire trước khi chụp lại.");
-        await pause(250);
-      }
-      return false;
-    };
-    setTimedShot({ status: "Đang kết nối mạch chụp…" });
-    try {
-      await withShutterRelease(async (release) => {
-        let lastShot;
-        while (active() && canShoot(shutterDelay)) {
-          if (lastShot && shotQuota && lastShot.before.size + 1 >= shotQuota) break;
-          const deadline = performance.now() + shutterDelay * 1000;
-          while (active()) {
-            const ms = deadline - performance.now();
-            const count = Math.ceil(ms / 1000);
-            if (count <= 0) break;
-            setTimedShot({ count, pendingPhoto: lastShot && !photoArrived(lastShot) });
-            await pause(ms - (count - 1) * 1000);
-          }
-          // Đếm cho tấm tiếp theo trong lúc ảnh về, nhưng chỉ bấm khi đã thấy ảnh của tấm trước.
-          if (lastShot && !(await waitForPhoto(lastShot))) break;
-          if (!active() || !canShoot(0)) break;
-          const before = savedPhotos();
-          setTimedShot({ status: "Đang chụp…", pendingPhoto: true });
-          await release();
-          lastShot = { before, deadline: performance.now() + 12000 };
-          if (!automaticShutter) break;
-        }
-        if (lastShot && active()) await waitForPhoto(lastShot);
-      });
-    } catch (cause) {
-      if (active()) toast.warning(cause.message);
-    } finally {
-      document.removeEventListener("visibilitychange", onVisibility);
-      shutterJob.current = null;
-      if (alive.current) setTimedShot(null);
-    }
-  }
-  useEffect(() => {
-    if (!automaticShutter || !canUseTimer || phase !== "shoot" || !session?.booking.captureStartedAt ||
-        !session.booking.captureEndsAt || startAutomaticFor.current !== session.captureToken) return;
-    startAutomaticFor.current = null;
-    takeTimedShot();
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ khởi động sau khi máy chủ mở đúng lượt khách vừa bấm
-  }, [automaticShutter, canUseTimer, phase, session?.booking.captureStartedAt, session?.booking.captureEndsAt, session?.captureToken]);
   // PTB chọn khung trước; Selfbooth giữ bước QR để chọn ảnh trên điện thoại.
   async function endCapture(expired = false) {
     const s = current.current;
     if (!s || endingRef.current || phaseOf(s) !== "shoot") return;
-    shutterJob.current?.abort();
     endingRef.current = true;
     setEnding(true);
     try {
@@ -1583,14 +1486,6 @@ export function Kiosk() {
           mirror={mirror}
           rotation={manualCapture ? liveRotation : 0}
           minShots={shotQuota ? Math.min(selectCount, shotQuota) : selectCount}
-          shutterTimer={canUseTimer ? {
-            seconds: shutterDelay,
-            automatic: automaticShutter,
-            shot: timedShot,
-            disabled: !session.booking.captureStartedAt || !session.booking.captureEndsAt || remaining <= shutterDelay,
-            onShoot: takeTimedShot,
-            onCancel: () => shutterJob.current?.abort(),
-          } : null}
         />
         {error && !(error === CAMERA_ERROR && !ready) && (
           <div className="shoot-error">
@@ -1715,13 +1610,6 @@ export function Kiosk() {
         setWebcamTest={setWebcamTest}
         lowPower={lowPower}
         setLowPower={setLowPower}
-        shutterTimer={shutterRoom ? {
-          mode: shutterMode,
-          onChange: (mode) => {
-            localStorage.setItem(SHUTTER_DELAY_KEY, String(mode));
-            setShutterMode(mode);
-          },
-        } : null}
       />
     </KioskEntry>
   );

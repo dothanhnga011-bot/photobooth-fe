@@ -329,40 +329,6 @@
     font-size: 20px;
   }
 
-  /* ── Đếm ngược từng tấm trên live view (nền tối của phòng chụp) ── */
-  .shot-countdown {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 6px;
-    pointer-events: none;
-    text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
-  }
-  .shot-countdown small {
-    padding: 6px 16px;
-    background: var(--mellow-card);
-    color: var(--mellow-ink);
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    text-shadow: none;
-    rotate: -2deg;
-  }
-  .shot-countdown strong {
-    color: #fff;
-    font: 900 clamp(110px, 20vw, 220px) / 1 var(--mellow-display);
-    animation: shot-tick 1s ease-out;
-  }
-  .shot-countdown strong.smile {
-    font: 400 clamp(56px, 8vw, 96px) / 1 var(--mellow-hand);
-  }
-  @keyframes shot-tick {
-    from { opacity: 0.2; transform: scale(1.4); }
-  }
-
   @media (max-width: 760px) {
     .kiosk-tap {
       flex-direction: column;
@@ -375,8 +341,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .kiosk-tap .kiosk-sticker,
-    .shot-countdown strong {
+    .kiosk-tap .kiosk-sticker {
       animation: none;
     }
   }

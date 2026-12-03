@@ -18,7 +18,6 @@ import { FolderCheck } from "./FolderCheck.jsx";
 import { LiveCameraCheck } from './LiveCameraCheck.jsx';
 import { PREVIEW_ORIENTATIONS } from './preview-orientation.js';
 import { KioskDevices } from "./KioskDevices.jsx";
-import { ShutterSettings } from "./ShutterSettings.jsx";
 import { isAudioEnabled, setAudioEnabled } from "./kiosk-audio.js";
 import { useState } from "react";
 
@@ -44,15 +43,13 @@ export function KioskSettings({
   setWebcamTest = () => {},
   lowPower = false,
   setLowPower = () => {},
-  shutterTimer,
 }) {
   const usable = liveUsableFor({ webcam: webcamTest });
   const profile = cameraProfile(roomInfo?.kind);
   const externalLive = roomInfo?.kind === 'selfbooth' && !webcamTest;
   const [soundOn, setSoundOn] = useState(isAudioEnabled);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   return (
-    <details className="kiosk-settings" onToggle={(event) => setSettingsOpen(event.currentTarget.open)}>
+    <details className="kiosk-settings">
       <summary>
         <span>
           <Settings2 size={18} aria-hidden="true" /> Cài đặt máy chụp (nhân
@@ -68,9 +65,6 @@ export function KioskSettings({
         />
       </summary>
       <div className="kiosk-settings-body">
-        {shutterTimer && <ShutterSettings active={settingsOpen} webcamTest={webcamTest}
-          onUseCamera={() => setWebcamTest(false)}
-          folder={folderAccess === "granted" ? folder : null} {...shutterTimer} />}
         <Guide
           id="kiosk-camera"
           dark
@@ -82,7 +76,7 @@ export function KioskSettings({
           <a href={profile.downloadUrl} target="_blank" rel="noreferrer">Tải {profile.app}</a>
           {" · "}<a href={profile.manualUrl} target="_blank" rel="noreferrer">Hướng dẫn máy ảnh chính hãng</a>
         </p>
-        <div className="kiosk-folder" id="kiosk-photo-folder">
+        <div className="kiosk-folder">
           <p>
             Thư mục ảnh: <b>{folder ? folder.name : "chưa chọn"}</b>
             {folder &&
@@ -222,9 +216,7 @@ export function KioskSettings({
               );
             }}
           />
-          {roomInfo?.kind === "selfbooth"
-            ? "Âm thanh máy chụp: phát tiếng màn trập khi nhận ảnh từ dây bấm. Phòng Selfbooth không đếm ngược từng tấm."
-            : 'Âm thanh máy chụp: phát tiếng bíp đếm ngược 3, 2, 1 và tiếng màn trập "tách" khi chụp ảnh.'}
+          Bật âm thanh trên màn hình chụp
         </label>
         <KioskDevices zoom={zoom} setZoom={setZoom} roomInfo={roomInfo} />
         <Button
