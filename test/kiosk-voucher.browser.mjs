@@ -218,15 +218,16 @@ test("Photobooth keeps shutter settings visible while webcam testing is enabled"
     await page.getByRole("button", { name: "Tắt chế độ thử webcam" }).click();
     assert.equal(await webcam.isChecked(), false);
     assert.equal(await page.getByText("Hẹn giờ chụp", { exact: true }).isVisible(), true);
-    assert.equal(await page.getByRole("button", { name: "Kết nối mạch chụp" }).isVisible(), true);
+    const section = page.locator(".kiosk-shutter-settings");
+    assert.match(await section.innerText(), /Dây bấm cắm vào Fuji[\s\S]*2 SEC.*10 SEC/);
+    assert.equal(await section.getByRole("button", { name: "Kết nối mạch chụp" }).isVisible(), false);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });
 
-test("Photobooth lets a guest cancel the timer, then fires the verified camera port once", async () => {
-  const context = await browser.newContext();
-  await context.addInitScript(() => {
-    localStorage.setItem("kiosk-shutter-delay", "3");
+function mockShutter(context, mode) {
+  return context.addInitScript((mode) => {
+    localStorage.setItem("kiosk-shutter-delay", mode);
     localStorage.setItem("kiosk-sound", "0");
     localStorage.setItem("serial-port-shutter", JSON.stringify({ vendor: 0x2341, product: 0x8036, index: 0 }));
     window.shutterCommands = [];
@@ -245,15 +246,22 @@ test("Photobooth lets a guest cancel the timer, then fires the verified camera p
       async close() { this.readable = null; this.writable = null; },
     };
     Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [port] } });
-  });
+  }, mode);
+}
+
+test("Photobooth lets a guest cancel the timer, then fires the verified camera port once", async () => {
+  const context = await browser.newContext();
+  await mockShutter(context, "3");
+  let currentBooking = booking;
   try {
     const { page, errors } = await openKiosk({ _id: "room-1", kind: "photobooth" }, {
       "/kiosk/claim": (route) => route.fulfill({ json: { booking, captureToken: "camera", accessToken: "album" } }),
       "/kiosk/start": (route) => {
         const now = Date.now();
-        return route.fulfill({ json: { serverTime: now, booking: { ...booking,
-          captureStartedAt: new Date(now).toISOString(), captureEndsAt: new Date(now + 600000).toISOString() } } });
+        currentBooking = { ...booking, captureStartedAt: new Date(now).toISOString(), captureEndsAt: new Date(now + 600000).toISOString() };
+        return route.fulfill({ json: { serverTime: now, booking: currentBooking } });
       },
+      "/kiosk/state": (route) => route.fulfill({ json: { serverTime: Date.now(), booking: currentBooking } }),
     }, { context });
     await page.getByRole("button", { name: /Nhập mã/ }).click();
     await page.getByRole("textbox", { name: "Mã chụp" }).fill("123456");
@@ -261,11 +269,7 @@ test("Photobooth lets a guest cancel the timer, then fires the verified camera p
     await page.getByRole("button", { name: "Bắt đầu chụp" }).click();
     const timed = page.getByRole("button", { name: /Chụp sau 3s/ });
     const cancel = page.getByRole("button", { name: "Hủy hẹn giờ" });
-    await page.evaluate(() => localStorage.setItem("serial-port-bill", localStorage.getItem("serial-port-shutter")));
-    await timed.click();
-    await page.getByText("Hãy chọn cổng riêng của mạch chụp.").waitFor();
     assert.deepEqual(await page.evaluate(() => window.shutterCommands), []);
-    await page.evaluate(() => localStorage.removeItem("serial-port-bill"));
     await timed.click();
     await cancel.click();
     assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?"]);
@@ -275,6 +279,59 @@ test("Photobooth lets a guest cancel the timer, then fires the verified camera p
     await page.locator(".shoot-end-wrap").getByRole("status").filter({ hasText: "Đang nhận ảnh" }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?", "SHUTTER?", "SHOOT"]);
     assert.equal(await timed.isDisabled(), true);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test("Photobooth auto mode counts down again and waits for the previous JPEG before firing", async () => {
+  const context = await browser.newContext();
+  await mockShutter(context, "auto-5");
+  const autoBooking = { ...booking, shots: 2 };
+  let currentBooking = autoBooking;
+  try {
+    const { page, errors } = await openKiosk({ _id: "room-1", kind: "photobooth" }, {
+      "/kiosk/claim": (route) => route.fulfill({ json: { booking: autoBooking, captureToken: "camera", accessToken: "auto-album" } }),
+      "/kiosk/start": (route) => {
+        const now = Date.now();
+        currentBooking = { ...autoBooking, captureStartedAt: new Date(now).toISOString(), captureEndsAt: new Date(now + 600000).toISOString() };
+        return route.fulfill({ json: { serverTime: now, booking: currentBooking } });
+      },
+      "/kiosk/state": (route) => route.fulfill({ json: { serverTime: Date.now(), booking: currentBooking } }),
+    }, { context });
+    const commands = () => page.evaluate(() => window.shutterCommands);
+    const emitJpeg = (number) => page.evaluate(async (number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 480;
+      const image = canvas.getContext("2d");
+      image.fillStyle = number === 1 ? "#843" : "#48a";
+      image.fillRect(0, 0, canvas.width, canvas.height);
+      const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", .95));
+      const folder = await navigator.storage.getDirectory();
+      const file = await folder.getFileHandle(`FUJI000${number}.JPG`, { create: true });
+      const writer = await file.createWritable();
+      await writer.write(jpeg);
+      await writer.close();
+    }, number);
+    await page.getByRole("button", { name: /Nhập mã/ }).click();
+    await page.getByRole("textbox", { name: "Mã chụp" }).fill("123456");
+    await page.getByRole("button", { name: /Xác nhận mã/ }).click();
+    const start = page.getByRole("button", { name: "Bắt đầu chụp", exact: true });
+    await start.waitFor();
+    assert.deepEqual(await commands(), []);
+    await start.click();
+    const countdown = page.locator(".shoot-count");
+    await countdown.filter({ hasText: /^5$/ }).waitFor();
+    assert.deepEqual(await commands(), ["SHUTTER?"]);
+    await page.waitForFunction(() => window.shutterCommands.includes("SHOOT"));
+    await countdown.filter({ hasText: /^5$/ }).waitFor();
+    await page.locator(".shoot-end-wrap").getByText("Đang nhận ảnh…").waitFor();
+    assert.deepEqual(await commands(), ["SHUTTER?", "SHOOT"]);
+    await emitJpeg(1);
+    await page.waitForFunction(() => window.shutterCommands.filter((command) => command === "SHOOT").length === 2);
+    await emitJpeg(2);
+    await page.locator(".shoot-screen").waitFor({ state: "detached" });
+    assert.deepEqual(await commands(), ["SHUTTER?", "SHOOT", "SHOOT"]);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });

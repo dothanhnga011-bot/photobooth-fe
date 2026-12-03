@@ -303,12 +303,14 @@ export function KioskShoot({
           {phase === "shoot" && !ending && (
             <div className="shoot-end-wrap">
               {shutterTimer && <>
-                {shotTimerCount ? (
-                  <Button className="shoot-end shoot-timed" onClick={shutterTimer.onCancel}>Hủy hẹn giờ</Button>
+                {shotTimerCount || (shutterTimer.automatic && shutterTimer.shot) ? (
+                  <Button className="shoot-end shoot-timed" onClick={shutterTimer.onCancel}>
+                    {shutterTimer.automatic ? "Dừng tự chụp" : "Hủy hẹn giờ"}
+                  </Button>
                 ) : (
                   <Button className="shoot-end shoot-timed" onClick={shutterTimer.onShoot}
                     disabled={shutterTimer.disabled || !!shutterTimer.shot || (quota > 0 && shown >= quota)}>
-                    <PiCameraBold aria-hidden="true" /> Chụp sau {shutterTimer.seconds}s
+                    <PiCameraBold aria-hidden="true" /> {shutterTimer.automatic ? "Bắt đầu tự chụp" : `Chụp sau ${shutterTimer.seconds}s`}
                   </Button>
                 )}
                 {shutterTimer.shot?.status && <small role="status">{shutterTimer.shot.status}</small>}

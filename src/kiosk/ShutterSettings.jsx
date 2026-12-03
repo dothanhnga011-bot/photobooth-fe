@@ -4,26 +4,48 @@ import { Button } from "../studio";
 import { describePort } from "./bill-acceptor.js";
 import { FolderCheck } from "./FolderCheck.jsx";
 import {
+  AUTO_SHUTTER_MODE, AUTO_SHUTTER_SECONDS,
   checkShutterPort, chooseShutterPort, fireShutter, hasShutterPort,
   SHUTTER_DELAYS, SHUTTER_SKETCH_URL, shutterSupported,
 } from "./shutter.js";
 
-export function ShutterSettings({ active, folder, seconds, onChange, webcamTest, onUseCamera }) {
+export function ShutterSettings({ active, folder, mode, onChange, webcamTest, onUseCamera }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="kiosk-shutter-settings" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         <Timer size={17} aria-hidden="true" /> <strong>Hẹn giờ chụp</strong>
-        <span>{seconds ? `${seconds} giây` : "Đang tắt"}</span>
+        <span>{mode === AUTO_SHUTTER_MODE ? `Tự chụp ${AUTO_SHUTTER_SECONDS} giây` : mode ? `${mode} giây trên web` : ""}</span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
-      {active && open && <ShutterControls folder={folder} seconds={seconds} onChange={onChange}
+      {active && open && <ShutterOptions folder={folder} mode={mode} onChange={onChange}
         webcamTest={webcamTest} onUseCamera={onUseCamera} />}
     </details>
   );
 }
 
-function ShutterControls({ folder, seconds, onChange, webcamTest, onUseCamera }) {
+function ShutterOptions({ folder, mode, onChange, webcamTest, onUseCamera }) {
+  const [open, setOpen] = useState(() => Boolean(mode || hasShutterPort()));
+  return (
+    <div className="kiosk-shutter-controls">
+      {webcamTest && <div className="kiosk-shutter-status is-warn">
+        <p>Tắt chế độ thử webcam để nhận ảnh từ máy Fujifilm.</p>
+        <Button type="button" className="outline small" onClick={onUseCamera}>Tắt chế độ thử webcam</Button>
+      </div>}
+      <div className="kiosk-shutter-status is-native">
+        <strong>Dây bấm cắm vào Fuji X‑T3</strong>
+        <p>Trên máy ảnh, vào <b>Shooting Setting → Self‑Timer</b>, chọn <b>2 SEC</b> hoặc <b>10 SEC</b>. Bấm dây như thường, máy ảnh sẽ đếm rồi chụp.</p>
+        <p>Chọn <b>Shutter Type → Mechanical Shutter</b> để nghe tiếng màn trập cơ.</p>
+      </div>
+      <details className="kiosk-shutter-advanced" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary>Hẹn giờ từ màn hình qua Arduino</summary>
+        {open && <ShutterControls folder={folder} mode={mode} onChange={onChange} webcamTest={webcamTest} />}
+      </details>
+    </div>
+  );
+}
+
+function ShutterControls({ folder, mode, onChange, webcamTest }) {
   const [port, setPort] = useState(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -69,10 +91,7 @@ function ShutterControls({ folder, seconds, onChange, webcamTest, onUseCamera })
 
   return (
     <div className="kiosk-shutter-controls">
-      {webcamTest && <div className="kiosk-shutter-status is-warn">
-        <p>Tắt chế độ thử webcam để chụp thử với máy Fujifilm.</p>
-        <Button type="button" className="outline small" onClick={onUseCamera}>Tắt chế độ thử webcam</Button>
-      </div>}
+      <p className="kiosk-device-note">Cổng COM dành cho mạch Arduino nối USB với máy tính.</p>
       <p className={`kiosk-shutter-status ${connected && !busy && !problem ? "is-ok" : "is-warn"}`} role="status">
         {status}
       </p>
@@ -92,12 +111,18 @@ function ShutterControls({ folder, seconds, onChange, webcamTest, onUseCamera })
       )}
       <label className="kiosk-shutter-delay">
         Đếm ngược mỗi tấm
-        <select value={seconds} onChange={(event) => onChange(Number(event.target.value))}>
+        <select value={mode} onChange={(event) => {
+          const value = event.target.value;
+          onChange(value === AUTO_SHUTTER_MODE ? value : Number(value));
+        }}>
           {SHUTTER_DELAYS.map((delay) => (
             <option key={delay} value={delay} disabled={delay > 0 && (!connected || busy)}>
               {delay ? `${delay} giây` : "Tắt hẹn giờ"}
             </option>
           ))}
+          <option value={AUTO_SHUTTER_MODE} disabled={!connected || busy}>
+            Tự chụp liên tiếp mỗi {AUTO_SHUTTER_SECONDS} giây
+          </option>
         </select>
       </label>
       <details className="kiosk-shutter-advanced">

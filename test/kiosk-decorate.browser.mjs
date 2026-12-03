@@ -90,9 +90,9 @@ const fixture = `
     React.createElement(KioskCode, { code: '123456', setCode: () => {}, onSubmit: event => event.preventDefault(),
       onBack: () => {}, device: 'fixture', cameraReady: true }))));
   function CameraSetup({ kind, testShutter }) {
-    const [seconds, setSeconds] = React.useState(() => Number(localStorage.getItem('kiosk-shutter-delay')));
-    const shutterTimer = testShutter ? { seconds, onChange: (value) => {
-      localStorage.setItem('kiosk-shutter-delay', String(value)); setSeconds(value);
+    const [mode, setMode] = React.useState(() => localStorage.getItem('kiosk-shutter-delay') || 0);
+    const shutterTimer = testShutter ? { mode, onChange: (value) => {
+      localStorage.setItem('kiosk-shutter-delay', String(value)); setMode(value);
     } } : null;
     return React.createElement(KioskSettings, {
       cameras: [{ deviceId: 'hdmi', label: 'USB Video' }], cameraId: 'hdmi', roomInfo: { kind },
@@ -760,6 +760,10 @@ test("shutter settings verify the saved Arduino, recover after reconnect and con
   try {
     await page.goto(base);
     await openSettings();
+    await onScreen.getByText("Dây bấm cắm vào Fuji X‑T3", { exact: true }).waitFor();
+    assert.equal(await connect.isVisible(), false);
+    assert.equal(await page.evaluate(() => window.shutterPermissionRequests), 0);
+    await onScreen.getByText("Hẹn giờ từ màn hình qua Arduino", { exact: true }).click();
     await connect.click();
     await onScreen.getByText("Hãy chọn cổng riêng của mạch chụp.").waitFor();
     assert.equal(await testCapture.isDisabled(), true);
@@ -778,7 +782,7 @@ test("shutter settings verify the saved Arduino, recover after reconnect and con
     await delay.selectOption("0");
     await page.evaluate(() => window.replugShutter(true));
     await connected.waitFor();
-    await delay.selectOption("10");
+    await delay.selectOption("auto-5");
     assert.equal(await page.evaluate(() => window.shutterPermissionRequests), 2);
     assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?", "SHUTTER?", "SHOOT", "SHUTTER?"]);
     await onScreen.screenshot({ path: join(tmpdir(), "photobooth-shutter-settings-390.png") });
@@ -791,7 +795,7 @@ test("shutter settings verify the saved Arduino, recover after reconnect and con
     await page.reload();
     await openSettings();
     await connected.waitFor();
-    assert.equal(await delay.inputValue(), "10");
+    assert.equal(await delay.inputValue(), "auto-5");
     assert.equal(await page.evaluate(() => window.shutterPermissionRequests), 0);
     assert.deepEqual(await page.evaluate(() => window.shutterCommands), ["SHUTTER?"]);
     assert.deepEqual(errors, []);

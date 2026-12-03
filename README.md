@@ -217,8 +217,8 @@ phiên bản và phần mềm Fujifilm đang cài, nên cần thử trên đúng
    Không chạy gPhoto2/darktable cùng lúc với X Acquire; không đổi driver USB của Fujifilm bằng
    Zadig khi dùng ứng dụng chính hãng.
 2. Trên máy ảnh, chọn **IMAGE QUALITY: FINE** (ảnh về nhanh nhất) hoặc **FINE + RAW**; X-S20 chọn thêm
-   **SELECT JPEG/HEIF: JPEG**. Chọn **Single shooting**, tắt
-   self-timer; đặt **POWER MANAGEMENT → AUTO POWER OFF: OFF**. X-T3/X-S10: chọn **SET UP →
+   **SELECT JPEG/HEIF: JPEG**. Chọn **Single shooting** và đặt
+   **POWER MANAGEMENT → AUTO POWER OFF: OFF**. X-T3/X-S10: chọn **SET UP →
    CONNECTION SETTING → CONNECTION MODE → USB TETHER SHOOTING AUTO**. X-S20: chọn
    **NETWORK/USB SETTING → CONNECTION MODE → USB TETHER SHOOTING AUTO** và đặt
    **USB POWER SUPPLY/COMM SETTING** thành **AUTO** hoặc **POWER SUPPLY OFF/COMM ON**.
@@ -247,11 +247,16 @@ phiên bản và phần mềm Fujifilm đang cài, nên cần thử trên đúng
 
 ### Hẹn giờ chụp trong phòng Photobooth
 
+**Bấm dây cắm thẳng vào Fuji X‑T3.** Trên máy ảnh, vào **Shooting Setting → Self‑Timer**, chọn **2 SEC** hoặc **10 SEC** rồi bấm dây chụp. Máy ảnh tự đếm ngược. Chọn **Shutter Type → Mechanical Shutter** để nghe tiếng màn trập cơ. [Hướng dẫn Fuji X‑T3](https://fujifilm-dsc.com/en-int/manual/x-t3/menu_shooting/shooting_setting/index.html#self-timer)
+
+**Bấm nút hẹn giờ trên màn hình.**
+
 1. Nạp [chương trình Arduino](hardware/bill-acceptor-pulse/bill-acceptor-pulse.ino) cho mạch chụp riêng. Nối đầu ra opto vào cổng remote 2,5 mm của X‑T3 theo sơ đồ trong chương trình. Dùng USB riêng cho mạch chụp và giữ USB máy ảnh cho X Acquire.
 2. Trên X‑T3, chọn **Single shooting**, **Mechanical Shutter** và tắt **Self-Timer**. Màn trập cơ phát tiếng thật khi chụp, ảnh gốc về thư mục X Acquire.
-3. Trong **Cài đặt máy chụp → Hẹn giờ chụp**, bấm **Kết nối mạch chụp** và chọn Arduino. Khi mạch đã phản hồi, bấm **Chụp thử và kiểm tra JPEG** để thấy ảnh thử từ thư mục X Acquire. Chọn 3, 5 hoặc 10 giây.
+3. Trong **Cài đặt máy chụp → Hẹn giờ chụp → Hẹn giờ từ màn hình qua Arduino**, bấm **Kết nối mạch chụp** và chọn Arduino. Khi mạch đã phản hồi, bấm **Chụp thử và kiểm tra JPEG** để thấy ảnh thử từ thư mục X Acquire.
    Trang nhớ cổng đã cấp quyền và kiểm tra lại khi mở cài đặt hoặc cắm lại USB. Dùng **Đổi cổng** nếu thay mạch.
-4. Khách bấm **Chụp sau …s** trong lượt đang chụp. Mỗi lần đếm ngược chụp một tấm. Chọn **Tắt** để chỉ dùng dây bấm.
+4. Với **Tự chụp liên tiếp mỗi 5 giây**, khách bấm **Bắt đầu chụp** một lần. Máy đếm cho tấm kế tiếp ngay sau khi bấm màn trập và chờ JPEG trước nếu ảnh đang về chậm. **Dừng tự chụp** để kết thúc chuỗi. Chuỗi tự dừng khi đủ số tấm hoặc hết giờ.
+5. Với mốc **3, 5 hoặc 10 giây** cho từng tấm, khách bấm **Chụp sau …s** mỗi lần muốn chụp. Chọn **Tắt hẹn giờ** để dùng dây bấm.
 
 ### Ảnh hiện lên nhanh sau khi bấm chụp
 

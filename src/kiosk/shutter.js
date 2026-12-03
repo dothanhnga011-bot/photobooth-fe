@@ -3,10 +3,14 @@ import { rememberPort, savedPort } from "./serial-ports.js";
 export const SHUTTER_SKETCH_URL = "/downloads/bill-acceptor-pulse.ino";
 export const SHUTTER_DELAY_KEY = "kiosk-shutter-delay";
 export const SHUTTER_DELAYS = [0, 3, 5, 10];
+export const AUTO_SHUTTER_MODE = "auto-5";
+export const AUTO_SHUTTER_SECONDS = 5;
 export const shutterSupported = typeof navigator !== "undefined" && "serial" in navigator;
 
-export function readShutterDelay() {
-  const delay = Number(globalThis.localStorage?.getItem(SHUTTER_DELAY_KEY));
+export function readShutterMode() {
+  const saved = globalThis.localStorage?.getItem(SHUTTER_DELAY_KEY);
+  if (saved === AUTO_SHUTTER_MODE) return saved;
+  const delay = Number(saved);
   return SHUTTER_DELAYS.includes(delay) ? delay : 0;
 }
 
@@ -93,12 +97,14 @@ async function withShutter(choose, action) {
 export const chooseShutterPort = () => withShutter(true);
 export const checkShutterPort = () => withShutter(false);
 
-export function fireShutter(ready = () => true) {
-  return withShutter(false, async (port, reader) => {
-    if (!(await ready())) return false;
+export function withShutterRelease(action) {
+  return withShutter(false, (port, reader) => action(async () => {
     if (!port.writable) throw new Error("Mạch chụp vừa ngắt kết nối.");
     const shot = await expectReply(reader, "SHOT", () => writeLine(port, "SHOOT"), { timeout: 2500 });
     if (!shot) throw new Error("Chưa nhận xác nhận từ mạch chụp. Hãy kiểm tra ảnh trước khi thử lại.");
     return true;
-  });
+  }));
 }
+
+export const fireShutter = (ready = () => true) => withShutterRelease(async (release) =>
+  (await ready()) && release());

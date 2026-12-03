@@ -69,6 +69,10 @@
     background: #e8f3eb;
     color: #2f6b45;
   }
+  .kiosk-shutter-status.is-native {
+    background: #f5eee6;
+    color: #503928;
+  }
   .kiosk-shutter-status.is-warn {
     background: #fdf0dd;
     color: #8a5414;
@@ -76,6 +80,9 @@
   .kiosk-shutter-status > p {
     margin: 0 0 8px;
     color: inherit;
+  }
+  .kiosk-shutter-status > p:last-child {
+    margin-bottom: 0;
   }
   .kiosk-shutter-log > summary {
     cursor: pointer;
