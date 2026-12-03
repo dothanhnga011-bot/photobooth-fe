@@ -8,7 +8,7 @@ import {
   SHUTTER_DELAYS, SHUTTER_SKETCH_URL, shutterSupported,
 } from "./shutter.js";
 
-export function ShutterSettings({ active, folder, seconds, onChange }) {
+export function ShutterSettings({ active, folder, seconds, onChange, webcamTest, onUseCamera }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="kiosk-shutter-settings" onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -17,12 +17,13 @@ export function ShutterSettings({ active, folder, seconds, onChange }) {
         <span>{seconds ? `${seconds} giây` : "Đang tắt"}</span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
-      {active && open && <ShutterControls folder={folder} seconds={seconds} onChange={onChange} />}
+      {active && open && <ShutterControls folder={folder} seconds={seconds} onChange={onChange}
+        webcamTest={webcamTest} onUseCamera={onUseCamera} />}
     </details>
   );
 }
 
-function ShutterControls({ folder, seconds, onChange }) {
+function ShutterControls({ folder, seconds, onChange, webcamTest, onUseCamera }) {
   const [port, setPort] = useState(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -68,6 +69,10 @@ function ShutterControls({ folder, seconds, onChange }) {
 
   return (
     <div className="kiosk-shutter-controls">
+      {webcamTest && <div className="kiosk-shutter-status is-warn">
+        <p>Tắt chế độ thử webcam để chụp thử với máy Fujifilm.</p>
+        <Button type="button" className="outline small" onClick={onUseCamera}>Tắt chế độ thử webcam</Button>
+      </div>}
       <p className={`kiosk-shutter-status ${connected && !busy && !problem ? "is-ok" : "is-warn"}`} role="status">
         {status}
       </p>
@@ -81,7 +86,7 @@ function ShutterControls({ folder, seconds, onChange }) {
         </Button>}
       </div>
       {folder ? (
-        <FolderCheck folder={folder} kind="photobooth" capture={fireShutter} captureDisabled={!connected || busy} />
+        <FolderCheck folder={folder} kind="photobooth" capture={fireShutter} captureDisabled={webcamTest || !connected || busy} />
       ) : (
         <p className="kiosk-device-note"><a href="#kiosk-photo-folder">Chọn thư mục ảnh</a> để kiểm tra JPEG sau khi chụp thử.</p>
       )}

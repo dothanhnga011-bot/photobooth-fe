@@ -68,7 +68,8 @@ export function KioskSettings({
         />
       </summary>
       <div className="kiosk-settings-body">
-        {shutterTimer && <ShutterSettings active={settingsOpen}
+        {shutterTimer && <ShutterSettings active={settingsOpen} webcamTest={webcamTest}
+          onUseCamera={() => setWebcamTest(false)}
           folder={folderAccess === "granted" ? folder : null} {...shutterTimer} />}
         <Guide
           id="kiosk-camera"

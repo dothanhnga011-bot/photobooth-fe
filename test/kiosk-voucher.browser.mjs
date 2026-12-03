@@ -73,7 +73,7 @@ const booking = { _id: "booking-1", code: "123456", status: "checked_in", packag
   shots: 4, captureDuration: 10, photos: [] };
 
 // Máy chụp có thư mục ảnh (OPFS giả lập) và API giả: ping trả phòng, claim / sale mở lượt chụp.
-async function openKiosk(room, handlers = {}, { sale = null, context = browser, webcam = false } = {}) {
+async function openKiosk(room, handlers = {}, { sale = null, context = browser, webcam = false, start = true } = {}) {
   const page = await context.newPage();
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -106,7 +106,7 @@ async function openKiosk(room, handlers = {}, { sale = null, context = browser, 
     await page.getByRole('button', { name: 'Đóng thông báo' }).evaluateAll(buttons => buttons.forEach(button => button.click()));
     await page.locator('.toast').waitFor({ state: 'detached' });
   }
-  await page.getByRole("button", { name: "Chạm để bắt đầu" }).click();
+  if (start) await page.getByRole("button", { name: "Chạm để bắt đầu" }).click();
   return { page, errors };
 }
 
@@ -206,6 +206,21 @@ test("photobooth room: touch → cash → sheet type → count → bill reader; 
 const staleSale = (bills = []) => ({
   pack: { _id: "pack-full", name: "Khung to", printSize: "full", price: 100000, prints: 2, shots: 4 },
   prints: 4, extraPrintPrice: 20000, stage: "pay", requestKey: "stale-key", bills,
+});
+
+test("Photobooth keeps shutter settings visible while webcam testing is enabled", async () => {
+  const { page, errors } = await openKiosk({ _id: "room-1", kind: "photobooth" }, {}, { webcam: true, start: false });
+  try {
+    await page.getByText("Cài đặt máy chụp (nhân viên)").click();
+    const webcam = page.getByRole("checkbox", { name: /Thử máy bằng webcam máy tính/ });
+    assert.equal(await webcam.isChecked(), true);
+    await page.getByText("Hẹn giờ chụp", { exact: true }).click();
+    await page.getByRole("button", { name: "Tắt chế độ thử webcam" }).click();
+    assert.equal(await webcam.isChecked(), false);
+    assert.equal(await page.getByText("Hẹn giờ chụp", { exact: true }).isVisible(), true);
+    assert.equal(await page.getByRole("button", { name: "Kết nối mạch chụp" }).isVisible(), true);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 });
 
 test("Photobooth lets a guest cancel the timer, then fires the verified camera port once", async () => {

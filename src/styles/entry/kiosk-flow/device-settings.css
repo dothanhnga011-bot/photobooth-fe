@@ -73,6 +73,10 @@
     background: #fdf0dd;
     color: #8a5414;
   }
+  .kiosk-shutter-status > p {
+    margin: 0 0 8px;
+    color: inherit;
+  }
   .kiosk-shutter-log > summary {
     cursor: pointer;
     font-size: 12.5px;

@@ -982,8 +982,8 @@ export function Kiosk() {
   const shots = useMemo(() => shotsOf(session), [session, pending]);
   const taken = shots.length;
   const shotQuota = manualCapture ? 0 : Number(session?.booking.shots) || 0;
-  const shutterRoom = roomInfo?.kind === "photobooth" && !manualCapture && !webcamTest;
-  const canUseTimer = shutterRoom && shutterSupported && shutterDelay > 0 && hasShutterPort();
+  const shutterRoom = roomInfo?.kind === "photobooth" && !manualCapture;
+  const canUseTimer = shutterRoom && !webcamTest && shutterSupported && shutterDelay > 0 && hasShutterPort();
 
   async function takeTimedShot() {
     const s = current.current;
