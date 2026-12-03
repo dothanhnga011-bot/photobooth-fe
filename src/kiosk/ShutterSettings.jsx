@@ -35,14 +35,21 @@ function ShutterOptions({ folder, mode, onChange, webcamTest, onUseCamera }) {
       <section className="kiosk-shutter-status is-native" aria-labelledby="fuji-xt3-timer-title">
         <strong id="fuji-xt3-timer-title">Fuji X‑T3 · Tự chụp mỗi 5 giây trên máy ảnh</strong>
         <ol className="kiosk-shutter-steps">
-          <li>Xoay vòng <b>DRIVE</b> dưới núm ISO về <b>S</b> để chụp từng tấm.</li>
-          <li>Bấm <b>MENU/OK</b> → tab hình máy ảnh <b>SHOOTING SETTING</b>. Chọn <b>INTERVAL TIMER SHOOTING</b> ngay dưới <b>SELF-TIMER</b>.</li>
+          <li>Xoay vòng <b>DRIVE</b> dưới núm ISO cho chữ <b>S</b> thẳng với vạch chỉ thị trên thân máy.</li>
+          <li>Bấm <b>MENU/OK → Cài đặt chụp</b> (tab hình máy ảnh). Chọn <b>Chụp hẹn giờ cách quãng</b> (INTERVAL TIMER SHOOTING) ngay dưới <b>Tự định giờ</b>.</li>
           <li>Dùng phím trái/phải để chọn ô, lên/xuống để chỉnh số. Đặt <b>INTERVAL</b> thành <b>0h 00m 05s</b> và <b>NUMBER OF TIMES</b> theo số tấm của gói, ví dụ <b>004</b> là 4 tấm. Bấm <b>MENU/OK</b>.</li>
           <li>Mở lượt chụp trên PTB. Trên Fuji, đặt <b>START WAITING TIME</b> thành <b>0h 0m</b>, rồi bấm <b>MENU/OK</b> để chạy chuỗi.</li>
         </ol>
         <p>5 giây là khoảng cách giữa các tấm. Bấm <b>CANCEL</b> trên Fuji để dừng chuỗi.</p>
-        <p>Để nghe tiếng màn trập cơ, chọn <b>SHOOTING SETTING → SHUTTER TYPE → MECHANICAL SHUTTER</b> trước khi chạy.</p>
+        <p>Để nghe tiếng màn trập cơ, đặt <b>Cài đặt chụp → Loại chớp sáng → MS</b>.</p>
         <a href="https://app.fujifilm-dsc.com/en/manual/x-t3/x-t3_omw_en_s_f.pdf#page=154" target="_blank" rel="noreferrer">Xem hình menu X‑T3 của Fuji</a>
+        <details className="kiosk-shutter-advanced">
+          <summary>Mục hẹn giờ cách quãng bị xám</summary>
+          <ol className="kiosk-shutter-steps">
+            <li>Kiểm tra vòng <b>DRIVE</b> đã ở <b>S</b>. Nếu núm tốc độ bên phải đang ở <b>B</b> (Bulb), xoay sang một tốc độ có số, ví dụ <b>125</b>, rồi mở lại menu.</li>
+            <li>Nếu vẫn xám, đợi X Acquire chuyển xong ảnh rồi rút cáp USB nối Fuji với máy tính và thử mở lại mục này. Cắm lại cáp để tiếp tục chuyển ảnh qua X Acquire.</li>
+          </ol>
+        </details>
         <details className="kiosk-shutter-advanced">
           <summary>Dây bấm cắm vào Fuji X‑T3</summary>
           <p>Vào <b>SHOOTING SETTING → SELF-TIMER</b>. Chọn <b>OFF</b> để bấm là chụp, hoặc <b>2 SEC</b> hay <b>10 SEC</b> để đếm sau mỗi lần bấm dây.</p>

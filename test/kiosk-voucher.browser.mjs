@@ -219,7 +219,9 @@ test("Photobooth keeps shutter settings visible while webcam testing is enabled"
     assert.equal(await webcam.isChecked(), false);
     assert.equal(await page.getByText("Hẹn giờ chụp", { exact: true }).isVisible(), true);
     const section = page.locator(".kiosk-shutter-settings");
-    assert.match(await section.innerText(), /INTERVAL TIMER SHOOTING[\s\S]*0h 00m 05s[\s\S]*NUMBER OF TIMES[\s\S]*START WAITING TIME/);
+    assert.match(await section.innerText(), /Chụp hẹn giờ cách quãng \(INTERVAL TIMER SHOOTING\)[\s\S]*0h 00m 05s[\s\S]*NUMBER OF TIMES[\s\S]*START WAITING TIME/);
+    await section.getByText("Mục hẹn giờ cách quãng bị xám", { exact: true }).click();
+    assert.match(await section.innerText(), /DRIVE đã ở S.*B \(Bulb\)[\s\S]*rút cáp USB nối Fuji với máy tính/);
     await section.getByText("Dây bấm cắm vào Fuji X‑T3", { exact: true }).click();
     assert.match(await section.innerText(), /Dây bấm cắm vào Fuji[\s\S]*2 SEC.*10 SEC/);
     assert.equal(await section.getByRole("button", { name: "Kết nối mạch chụp" }).isVisible(), false);
