@@ -47,7 +47,6 @@ export function StorageCapacity({
   label,
   percent,
   ariaLabel,
-  children,
 }) {
   return (
     <div className={`storage-capacity storage-level-${level}`}>
@@ -60,7 +59,6 @@ export function StorageCapacity({
         value={Math.min(100, Math.max(0, percent))}
         aria-label={ariaLabel}
       />
-      <small>{children}</small>
     </div>
   );
 }

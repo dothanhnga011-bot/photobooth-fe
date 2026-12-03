@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Cable, Download, LifeBuoy, ListChecks, Wrench } from "lucide-react";
+import { Cable, Download, ListChecks, Wrench } from "lucide-react";
 import { Button } from "../studio.jsx";
 import {
   billAcceptor,
@@ -63,25 +63,6 @@ const BILL_GUIDE = [
     <b>Thử:</b> bấm “Thử nhận tiền” và chờ máy báo có thể đút thử. Thử từng mệnh giá và đối chiếu số tiền hiện trên
     màn hình. Khi các mệnh giá hiện đúng, rời trang này và mở lại tab máy chụp.
   </>,
-];
-
-const BILL_TROUBLES = [
-  ["“Cổng đang được tab máy chụp dùng”",
-    "Máy chụp đang mở trên máy tính này và giữ cổng. Đóng tab máy chụp (hoặc trình duyệt khác đang mở máy chụp) rồi bấm Kết nối lại; thử xong rời trang này và mở lại máy chụp."],
-  ["Cửa sổ chọn cổng trống / không thấy thiết bị",
-    "Đổi cáp USB khác (cáp chỉ để sạc không có dây dữ liệu), cắm cổng USB khác trên máy tính; cáp CH340 thì cài driver CH340 rồi cắm lại. Trang này phải mở trên chính máy tính cắm máy nhận tiền."],
-  ["“Thiết bị chưa trả lời”",
-    "Chưa đút tiền khi dòng này còn đỏ. Nếu nối trực tiếp với máy ICT, kiểm tra nguồn, chế độ RS232 và đúng dây giao tiếp theo tem model. Tên PL2303 chỉ cho biết Windows đã nhận bộ chuyển USB-Serial. Nếu máy đang để Pulse, chọn cổng của mạch Arduino đã nạp chương trình đếm xung."],
-  ["Máy giữ tờ tiền nhưng màn hình hiện 0 đ",
-    "Dừng thử và đối chiếu tờ tiền trong hộp với nhân viên. Chỉ thử lại khi thiết bị đã trả lời và màn hình báo có thể đút thử."],
-  ["Đút tiền vào máy nhả ra ngay",
-    "Máy đang khóa: chỉ nhận ở màn trả tiền hoặc khi bấm “Thử nhận tiền”. Nếu vẫn nhả: tờ tiền nhăn / gấp, hoặc máy chưa nạp firmware tiền Việt (hỏi nơi bán)."],
-  ["Nhận sai số tiền (vd. tờ 20.000 đ báo 10.000 đ)",
-    "Mạch Arduino: DIP switch “số xung mỗi tờ” của máy phải khớp “1 xung = … đ” ở dòng thứ 3 của bảng kiểm tra. Cáp RS232: mở “Cài đặt nâng cao” sửa mệnh giá từng kênh cho đúng máy."],
-  ["Có tiền vào khi chưa tới màn trả tiền",
-    "Dây INHIBIT chưa nối hoặc máy dùng mức ngược: trong chương trình đổi INHIBIT_ACTIVE_HIGH (true ↔ false) rồi Upload lại."],
-  ["Máy chụp mở trên máy tính khác / địa chỉ khác",
-    "Trình duyệt nhớ cổng và cài đặt theo từng máy tính và từng địa chỉ web. Làm lại các bước trên máy tính đó, mở trang quản trị bằng đúng địa chỉ của máy chụp."],
 ];
 
 export function BillAcceptorManager({ notify }) {
@@ -160,7 +141,7 @@ export function BillAcceptorManager({ notify }) {
     setSavedPort(billAcceptor.portName);
     setReply(Boolean(found));
     if (found) notify?.(`Đã kết nối ${BILL_PROTOCOLS[found.protocol]}. Bấm “Thử nhận tiền” và đợi máy báo có thể đút thử.`);
-    else setError("Đã mở cổng nhưng thiết bị chưa trả lời. Xem “Gỡ lỗi thường gặp” bên dưới.");
+    else setError("Kiểm tra nguồn và cáp máy nhận tiền, rồi bấm “Kiểm tra lại”.");
   });
   const checkBill = () => run(async () => {
     setReply("checking");
@@ -202,7 +183,7 @@ export function BillAcceptorManager({ notify }) {
                   {BILL_PROTOCOLS[bill.protocol] || "Thiết bị"} đang trả lời
                   {bill.protocol === "pulse" && billAcceptor.circuitPulse > 0 && <> · mạch tính <b>1 xung = {money(billAcceptor.circuitPulse)}</b></>}
                 </>
-                  : replyState === "fail" ? "Thiết bị chưa trả lời — xem “Gỡ lỗi thường gặp” bên dưới"
+                  : replyState === "fail" ? "Thiết bị chưa trả lời"
                     : "Chưa hỏi thiết bị"}
           </Check>
           <Check state={awaitingBill ? "wait" : received.length ? "ok" : testing ? "wait" : "todo"}>
@@ -326,14 +307,6 @@ export function BillAcceptorManager({ notify }) {
         </p>
       </section>
 
-      <section className="bill-panel bill-troubles" aria-labelledby="bill-troubles-title">
-        <h3 id="bill-troubles-title"><LifeBuoy size={18} aria-hidden="true" /> Gỡ lỗi thường gặp</h3>
-        <dl>
-          {BILL_TROUBLES.map(([problem, fix]) => (
-            <div key={problem}><dt>{problem}</dt><dd>{fix}</dd></div>
-          ))}
-        </dl>
-      </section>
     </div>
   );
 }

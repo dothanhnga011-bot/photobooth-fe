@@ -504,7 +504,7 @@ test("failed initial loads show an error and failed refreshes retain explicitly 
   );
   assert.equal(
     await page.locator(".storage-cleanup-reason").innerText(),
-    "Cần số liệu mới trước khi dọn. Bấm Làm mới để kiểm tra lại.",
+    "Bấm Làm mới trước khi dọn.",
   );
   assert.deepEqual(mutations(), []);
 });
@@ -608,7 +608,7 @@ test("live Atlas usage includes other databases and updates the captured 512 MB 
     .evaluate((element) => element.value);
   assert.ok(Math.abs(initialProgress - (44.75 / 512) * 100) < 1e-9);
   await page
-    .getByText("Đọc trực tiếp từ MongoDB Atlas", { exact: false })
+    .getByText("Dữ liệu và chỉ mục toàn cluster", { exact: true })
     .waitFor();
   assert.match(
     await page.locator(".storage-mongo").innerText(),
@@ -781,7 +781,7 @@ test("no expired files disables cleanup while refreshes retain the configured li
   );
   assert.equal(
     await page.locator(".storage-cleanup-reason").innerText(),
-    "Chưa có file hết hạn cần dọn.",
+    "Chưa có file cần dọn.",
   );
   assert.equal(await page.locator(".storage-expired-counts").count(), 0);
   const mongo = page.locator(".storage-mongo");
@@ -805,7 +805,7 @@ test("the retention panel shows when the server automatically cleans unreference
   await mount({ data });
   const panel = page.getByRole("region", { name: "Hạn lưu ảnh & dọn dẹp" });
   await panel.getByText(/dọn ảnh và file in hết hạn mỗi 15 phút/).waitFor();
-  await panel.getByText(/File R2 không còn dùng được dọn tự động mỗi giờ/).waitFor();
+  await panel.getByText(/File R2 không còn dùng được dọn mỗi giờ khi đủ hạn/).waitFor();
   await panel.getByText("1 file không còn dùng", { exact: true }).waitFor();
   assert.deepEqual(mutations(), [], "opening the panel does not initiate cleanup");
   assertClean();
@@ -1583,10 +1583,9 @@ test("R2 billing stays in storage details without a global free-tier banner", as
   assert.equal(await card.locator(".storage-r2-used strong").innerText(), "9,96 GB-tháng");
   assert.equal(await card.locator(".storage-r2-remaining strong").innerText(), "0 đ");
   assert.match(await card.locator(".storage-r2-remaining").innerText(), /Còn trong mức miễn phí/);
-  assert.doesNotMatch(await card.innerText(), /Dự kiến cuối tháng|38,85/);
+  assert.doesNotMatch(await card.innerText(), /Dự kiến cuối tháng|38,85|R2 tính tiền theo|tỉ giá/);
   assert.match(await card.innerText(), /Đang lưu lúc này: 61,9 GB · 120 file/);
-  assert.match(await card.innerText(), /Số đo lấy từ Cloudflare, giống trang Billing/);
-  assert.match(await card.innerText(), /sau đó khoảng 396 đ \/ GB-tháng \(0,015 USD\)\. Tiền đồng quy đổi theo tỉ giá ước tính 26\.400 đ \/ USD/);
+  assert.match(await card.innerText(), /Miễn phí 10 GB-tháng/);
   assert.equal(await page.getByRole("progressbar", { name: "Phần trăm GB-tháng R2 đã tính tháng này" }).count(), 1);
   assertClean();
 
@@ -1599,7 +1598,7 @@ test("R2 billing stays in storage details without a global free-tier banner", as
   await over.getByText("Tiền R2 tháng 11 (đến hôm nay)").waitFor();
   assert.equal(await warning().count(), 0);
   assert.equal(await over.locator(".storage-r2-remaining strong").innerText(), "≈ 1.050 đ");
-  assert.match(await over.locator(".storage-r2-remaining").innerText(), /Vượt 2,66 GB-tháng × 396 đ · Cloudflare tính 0,04 USD/);
+  assert.match(await over.locator(".storage-r2-remaining").innerText(), /Vượt 2,66 GB-tháng · 0,04 USD/);
   if (process.env.STORAGE_SCREENSHOTS)
     await over.screenshot({ path: join(process.env.STORAGE_SCREENSHOTS, "assistant-r2-billing.png") });
   assertClean();
@@ -1612,9 +1611,8 @@ test("R2 billing stays in storage details without a global free-tier banner", as
   await mountAdmin({ data: quiet() });
   assert.equal(await warning().count(), 0);
   await mount({ data: quiet() });
-  await page.locator(".storage-r2").getByText(/15 ngày đầu tháng chưa có số đo/).waitFor();
-  assert.match(await page.locator(".storage-r2").innerText(), /Máy chủ tự đo mỗi giờ từ 16\/11/);
-  assert.match(await page.locator(".storage-r2-remaining").innerText(), /Còn trong mức miễn phí/);
+  await page.locator(".storage-r2").getByText("Số liệu ước tính từ 16/11 · thiếu 15 ngày", { exact: true }).waitFor();
+  assert.match(await page.locator(".storage-r2-remaining").innerText(), /Chưa đủ số liệu để chốt phí/);
   assertClean();
   assert.deepEqual(mutations(), []);
 });
@@ -1674,7 +1672,7 @@ test("R2 outages show unknown storage and expiry without inventing empty data or
   );
   assert.equal(
     await page.locator(".storage-cleanup-reason").innerText(),
-    "Chưa đo đủ kho ảnh. Chờ kết nối lại rồi mới dọn.",
+    "Chưa đo đủ kho ảnh để dọn.",
   );
   assert.equal(
     await page
@@ -1820,7 +1818,7 @@ test("available flags with missing or invalid usage never invent zero R2 or Mong
     assert.equal(await page.locator(".storage-mongo .storage-remaining strong").innerText(), "Chưa đo được MongoDB");
     assert.equal(await page.getByRole("progressbar").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Dọn ảnh đã hết hạn", exact: true }).isDisabled(), true);
-    assert.equal(await page.locator(".storage-cleanup-reason").innerText(), "Chưa đo đủ kho ảnh. Chờ kết nối lại rồi mới dọn.");
+    assert.equal(await page.locator(".storage-cleanup-reason").innerText(), "Chưa đo đủ kho ảnh để dọn.");
     await openBreakdown();
     const databaseText = await page.locator(".storage-database-detail").filter({ hasText: "Database ứng dụng:" }).innerText();
     assert.doesNotMatch(databaseText, /Database ứng dụng: (?:0 MB|NaN|-[\d,]+ MB)/);
@@ -1848,7 +1846,7 @@ test("missing R2 file counts leave combined totals incomplete and block expired 
     assert.match(await page.locator(".storage-breakdown summary").innerText(), /Số liệu chưa đầy đủ/);
     assert.equal(await page.locator(".storage-reclaim strong").innerText(), "Chưa đo đủ");
     assert.equal(await page.getByRole("button", { name: "Dọn ảnh đã hết hạn", exact: true }).isDisabled(), true);
-    assert.equal(await page.locator(".storage-cleanup-reason").innerText(), "Chưa đo đủ kho ảnh. Chờ kết nối lại rồi mới dọn.");
+  assert.equal(await page.locator(".storage-cleanup-reason").innerText(), "Chưa đo đủ kho ảnh để dọn.");
     assert.equal(storageReads().length, 1);
     assert.deepEqual(mutations(), []);
     assertClean();

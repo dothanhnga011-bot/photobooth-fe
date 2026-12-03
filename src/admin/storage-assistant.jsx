@@ -137,7 +137,7 @@ export function StorageAssistant({ canManageStorage = false }) {
             <Clock size={13} aria-hidden="true" />
             <span>
               {loadError ? "Số liệu cũ · cập nhật lần cuối " : "Cập nhật "}
-              {formatDateTime(summary.checkedAt)} · Tự làm mới mỗi 30 giây.
+              {formatDateTime(summary.checkedAt)}
             </span>
           </p>
         )}
@@ -171,9 +171,6 @@ export function StorageAssistant({ canManageStorage = false }) {
                 <h4 id="storage-photo-title">
                   <Image size={18} aria-hidden="true" /> Kho ảnh trong MongoDB
                 </h4>
-                <p className="storage-store-copy">
-                  Ảnh và file in dùng chung dung lượng MongoDB Atlas với dữ liệu vé và cài đặt.
-                </p>
                 <StorageMetric
                   icon={Image}
                   title="Ảnh và file trong MongoDB"
@@ -204,11 +201,6 @@ export function StorageAssistant({ canManageStorage = false }) {
               />
             </summary>
             <div className="storage-breakdown-content">
-              <p className="storage-store-copy">
-                {hasR2
-                  ? "Tổng ảnh và file trên R2 + MongoDB. Một ảnh có thể có bản gốc, JPEG và ảnh nhỏ thư viện."
-                  : "Dung lượng từng loại file trong kho ảnh MongoDB."}
-              </p>
               <dl>
                 {groups
                   .filter(
@@ -236,28 +228,19 @@ export function StorageAssistant({ canManageStorage = false }) {
               </dl>
               {!measured && (
                 <p className="storage-database-detail">
-                  Chưa đo được kho R2. Số liệu từng loại file bên trên mới gồm
-                  phần trong MongoDB.
+                  Chưa đo được R2. Đang hiển thị số liệu MongoDB.
                 </p>
               )}
               {database.available ? (
                 <p className="storage-database-detail">
-                  Database ứng dụng: {storageMB(database.usedBytes)} (dữ liệu:{" "}
-                  {storageMB(database.dataBytes)} · chỉ mục:{" "}
-                  {storageMB(database.indexBytes)}). Phần này chỉ thống kê
-                  database của ứng dụng.
+                  Database ứng dụng: {storageMB(database.usedBytes)} · dữ liệu {storageMB(database.dataBytes)} · chỉ mục {storageMB(database.indexBytes)}
                 </p>
               ) : (
                 <p className="storage-database-detail">
                   {database.error ||
-                    "Máy chủ chưa cung cấp số liệu dung lượng database ứng dụng."}
+                    "Chưa đo được database ứng dụng."}
                 </p>
               )}
-              <p className="storage-database-detail">
-                1 MB = 1.048.576 byte. 1 GB trên R2 = 1.000.000.000 byte. Số
-                liệu trong trang là dung lượng hiện tại, không phải hoá đơn
-                tháng.
-              </p>
             </div>
           </details>
           {healthy && (

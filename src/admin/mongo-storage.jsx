@@ -53,11 +53,6 @@ export function MongoStorage() {
               : "Chưa đủ số liệu"}
         </span>
       </header>
-      <p className="storage-store-copy">
-        {summary.r2?.active
-          ? "Lưu dữ liệu vé, cài đặt và ảnh cũ trong MongoDB. Kho ảnh R2 được tính riêng."
-          : "Theo dõi toàn bộ dữ liệu và chỉ mục trên cùng cluster MongoDB."}
-      </p>
       <div className="storage-metrics">
         <StorageMetric
           icon={Database}
@@ -101,9 +96,7 @@ export function MongoStorage() {
           label="Dung lượng MongoDB đã dùng"
           percent={quota.usagePercent}
           ariaLabel="Phần trăm dung lượng đã dùng"
-        >
-          Cảnh báo từ 80%, cần chú ý từ 90% mức theo dõi.
-        </StorageCapacity>
+        />
       )}
       {(warning || !knownQuota) && (
         <div
@@ -123,22 +116,10 @@ export function MongoStorage() {
                   ? "Chưa đặt mức theo dõi MongoDB"
                   : "Chưa đo được dung lượng toàn cluster"}
             </strong>
-            <p>
-              {warning
-                ? "Kiểm tra dữ liệu trong MongoDB và ảnh cũ đã hết hạn để giảm dung lượng tại đây."
-                : quota.limitMB == null
-                  ? "Chưa có giới hạn để tính dung lượng còn lại."
-                  : "Số liệu database ứng dụng chưa đủ để tính phần còn lại của cả cluster."}
-            </p>
           </div>
         </div>
       )}
-      <p className={`storage-source${measured ? "" : " is-unavailable"}`}>
-        {measured
-          ? "Đọc trực tiếp từ MongoDB Atlas, gồm các database dùng chung cluster."
-          : cluster?.error ||
-            "Chưa đọc được dung lượng toàn cluster MongoDB Atlas."}
-      </p>
+      {!measured && cluster?.error && <p className="storage-source is-unavailable">{cluster.error}</p>}
     </section>
   );
 }

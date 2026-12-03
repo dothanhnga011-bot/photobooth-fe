@@ -34,13 +34,13 @@ export function StorageLifecycle({
     knownSize(expired.bytes) &&
     hasExpiredFiles;
   const reason = loadError
-    ? "Cần số liệu mới trước khi dọn. Bấm Làm mới để kiểm tra lại."
+    ? "Bấm Làm mới trước khi dọn."
     : !measured
-      ? "Chưa đo đủ kho ảnh. Chờ kết nối lại rồi mới dọn."
+      ? "Chưa đo đủ kho ảnh để dọn."
       : expired.files === 0
-        ? "Chưa có file hết hạn cần dọn."
+        ? "Chưa có file cần dọn."
         : expired.orphans > 0 && !autoCleanOrphans
-          ? "File R2 không còn dùng đang chờ quản trị viên dọn."
+          ? "Có file R2 đang chờ dọn thủ công."
           : "";
   return (
     <section
@@ -90,8 +90,8 @@ export function StorageLifecycle({
       <div className="storage-cleanup-actions">
         <div className="storage-cleanup-status">
           <p className="storage-lifecycle-copy">
-            Hệ thống dọn ảnh và file in hết hạn mỗi 15 phút.
-            {autoCleanOrphans && " File R2 không còn dùng được dọn tự động mỗi giờ khi đủ hạn."}
+            Tự dọn ảnh và file in hết hạn mỗi 15 phút.
+            {autoCleanOrphans && " File R2 không còn dùng được dọn mỗi giờ khi đủ hạn."}
           </p>
           {reason && <p className="storage-cleanup-reason" id="storage-cleanup-reason" role="status">{reason}</p>}
         </div>

@@ -5,8 +5,7 @@ import { billAcceptor, billSupported } from "./bill-acceptor.js";
 
 const money = (n) => `${Number(n).toLocaleString("vi-VN")} đ`;
 
-// Máy nhận tiền ở máy chụp: chỉ trạng thái và thử nhanh. Kết nối, tự kiểm tra, hướng dẫn lắp và gỡ lỗi nằm ở
-// Quản trị → Thiết lập → Máy nhận tiền (mở trên chính máy tính này; máy chụp dùng lại cổng chọn ở đó).
+// Trạng thái và thử nhanh. Cấu hình cổng trong Quản trị → Thiết lập → Máy nhận tiền.
 export function KioskDevices({ zoom, setZoom, roomInfo }) {
   const [billStatus, setBillStatus] = useState(billAcceptor.status);
   const [testing, setTesting] = useState(false);
@@ -52,8 +51,7 @@ export function KioskDevices({ zoom, setZoom, roomInfo }) {
           </Button>
         )}
         <p className="kiosk-device-note">
-          Kết nối, kiểm tra, hướng dẫn lắp và gỡ lỗi: <b>Quản trị → Thiết lập → Máy nhận tiền</b> — mở trên chính máy tính
-          này (đóng tab máy chụp trong lúc kết nối). Máy chụp tự mở lại cổng đã chọn sau vài giây.
+          Để kết nối, đóng tab máy chụp rồi mở <b>Quản trị → Thiết lập → Máy nhận tiền</b> trên máy tính này.
         </p>
       </fieldset>}
     </div>

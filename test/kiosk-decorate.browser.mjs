@@ -686,7 +686,7 @@ test("the kiosk keeps only the bill acceptor status and a quick test; setup live
 });
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }])
-  test(`Thiết lập → Máy nhận tiền (${viewport.width} px): one connect button, a 4-step self-check, the setup guide with the circuit program, and fixes`, async () => {
+  test(`Thiết lập → Máy nhận tiền (${viewport.width} px): connection checks and the setup guide`, async () => {
     const page = await browser.newPage({ viewport });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -699,7 +699,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       const checks = connect.getByRole('list', { name: 'Kiểm tra máy nhận tiền' }).getByRole('listitem');
       assert.equal(await checks.count(), 4);
       assert.match(await checks.nth(1).innerText(), /Chưa chọn cổng — bấm “Kết nối máy nhận tiền”/);
-      assert.match(await checks.nth(3).innerText(), /Bấm “Thử nhận tiền” rồi đút một tờ/);
+      assert.match(await checks.nth(3).innerText(), /Chưa đút tiền. Đợi thiết bị trả lời/);
       assert.equal(await connect.getByRole('button', { name: 'Kết nối máy nhận tiền', exact: true }).count(), 1);
       // Chưa mở cổng thì chưa thử nhận tiền được.
       assert.equal(await connect.getByRole('button', { name: 'Thử nhận tiền' }).isDisabled(), true);
@@ -708,9 +708,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       assert.equal(await guide.getByRole('link', { name: /bill-acceptor-pulse\.ino/ }).getAttribute('href'), '/downloads/bill-acceptor-pulse.ino');
       assert.equal(await guide.getByRole('link', { name: /Tải chương trình mạch Arduino/ }).getAttribute('href'), '/downloads/bill-acceptor-pulse.ino');
       assert.match(await guide.innerText(), /Không nối 12V vào Arduino/);
-      assert.equal(await page.getByRole('region', { name: 'Gỡ lỗi thường gặp' }).locator('dt').count(), 7);
+      assert.equal(await page.getByRole('heading', { name: 'Gỡ lỗi thường gặp' }).count(), 0);
       // Cài đặt nâng cao: nút "Chọn cổng" không dính sát ô chọn kiểu nối.
-      await connect.getByText('Cài đặt nâng cao (chọn kiểu nối thủ công)').click();
+      await connect.getByText('Cài đặt nâng cao', { exact: true }).click();
       const select = await connect.getByLabel('Kiểu kết nối').boundingBox();
       const pick = await connect.getByRole('button', { name: 'Chọn cổng (không tự nhận diện)' }).boundingBox();
       assert.ok(pick.y - (select.y + select.height) >= 16, `the button sits ${pick.y - select.y - select.height}px under the select`);

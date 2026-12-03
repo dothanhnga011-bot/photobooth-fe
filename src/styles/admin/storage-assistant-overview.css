@@ -119,7 +119,6 @@
     color: var(--storage-critical-ink);
   }
 
-  .admin-shell .storage-assistant .storage-store-copy,
   .admin-shell .storage-assistant .storage-r2-status {
     max-width: 70ch;
     margin: 0 0 20px;
@@ -200,7 +199,6 @@
 
   .admin-shell .storage-assistant .storage-metric small,
   .admin-shell .storage-assistant .storage-r2-metrics small,
-  .admin-shell .storage-assistant .storage-capacity small,
   .admin-shell .storage-assistant .storage-capacity > div,
   .admin-shell .storage-assistant .storage-source,
   .admin-shell .storage-assistant .storage-database-detail,
@@ -346,7 +344,6 @@
     line-height: 1.65;
   }
 
-  /* R2 tính tiền theo GB-tháng: dung lượng đang lưu và nguồn số đo nằm dưới thanh GB-tháng. */
   .admin-shell .storage-assistant .storage-r2-now,
   .admin-shell .storage-assistant .storage-r2-source {
     max-width: 70ch;
@@ -363,9 +360,6 @@
   }
   .admin-shell .storage-assistant .storage-r2-now b {
     color: var(--ink, inherit);
-  }
-  .admin-shell .storage-assistant .storage-r2-source.is-warn {
-    color: var(--storage-warning-ink, #8a5a12);
   }
 
   .admin-shell .storage-assistant .storage-expired-counts {

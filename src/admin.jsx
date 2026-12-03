@@ -147,9 +147,9 @@ export function Admin() {
                 {HeaderIcon && <HeaderIcon size={26} aria-hidden="true" />}
                 {activeNav?.[1]}
               </h2>
-              <p className="admin-page-description">
-                {NAV_DESCRIPTIONS[currentTab]}
-              </p>
+              {NAV_DESCRIPTIONS[currentTab] && (
+                <p className="admin-page-description">{NAV_DESCRIPTIONS[currentTab]}</p>
+              )}
             </div>
             {/* Góc phải chỉ ghi vai trò (tên người dùng hiện khi rê chuột). */}
             <div className="admin-user" title={user.name}>

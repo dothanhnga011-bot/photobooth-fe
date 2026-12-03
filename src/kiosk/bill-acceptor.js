@@ -302,7 +302,7 @@ class BillAcceptor {
       );
       return found;
     }
-    this.setStatus(`Đã mở ${this.portName} nhưng thiết bị chưa trả lời — xem “Gỡ lỗi” trong hướng dẫn`);
+    this.setStatus(`Đã mở ${this.portName}. Thiết bị chưa trả lời.`);
     return null;
   }
   // Hỏi mạch / máy còn trả lời không (nút "Kiểm tra lại"): true / false; kiểu bàn phím: null (không hỏi được).
@@ -338,7 +338,7 @@ class BillAcceptor {
     }
     if (!ok || !quiet) this.setStatus(ok
       ? "Máy nhận tiền đang trả lời bình thường"
-      : typeof reply === "string" ? reply : "Máy nhận tiền chưa trả lời — xem “Gỡ lỗi” trong hướng dẫn");
+      : typeof reply === "string" ? reply : "Máy nhận tiền chưa trả lời. Kiểm tra nguồn và cáp.");
     return ok;
   }
   replied() {
@@ -558,7 +558,7 @@ class BillAcceptor {
     if (bill) {
       const amount = Number(bill[1]);
       if (this.enabled) this.emit(amount);
-      else this.setStatus("Có tiền vào khi chưa tới bước trả tiền — kiểm tra dây INHIBIT (xem “Gỡ lỗi” trong hướng dẫn).");
+      else this.setStatus("Máy nhận tiền ngoài bước thanh toán. Kiểm tra dây INHIBIT.");
     } else if (/^(READY|PONG)(?:\s|$)/i.test(line)) {
       // Mạch bản mới báo kèm số tiền mỗi xung: "READY pulse=10000" / "PONG pulse=10000".
       const pulse = Number(/pulse=(\d+)/i.exec(line)?.[1]);

@@ -111,7 +111,7 @@ export const NAV_TREE = [
     // Cài đặt thiết bị (làm một lần lúc lắp máy, không có trong Snapbox) đứng cuối nhóm, sau vạch mảnh:
     // các trang nội dung khách thấy (giữ thứ tự Snapbox) ở trên.
     ["rx1-output", "Màu in RX1", Printer],
-    // Máy nhận tiền giấy (ICT) của phòng Photobooth: kết nối, tự kiểm tra, hướng dẫn lắp và gỡ lỗi.
+    // Máy nhận tiền giấy (ICT) của phòng Photobooth.
     ["bill-acceptor", "Máy nhận tiền", Banknote],
   ]],
   ["users", "Tài khoản", Users],
@@ -156,7 +156,6 @@ export const NAV_DESCRIPTIONS = {
   statistics: "Biểu đồ doanh thu và số đơn theo ngày hoặc tháng, so sánh với kỳ trước.",
   bookings: "Tìm đơn, gửi link ảnh, tải xuống hoặc in lại chỉ trong một màn hình.",
   "print-queue": "Lệnh in phòng Selfbooth khách gửi từ điện thoại: bấm In 20×30 để in ra máy DNP DS820 ở quầy, nhận ảnh rồi bấm Đã in.",
-  storage: "Dung lượng kho ảnh và trợ lí dọn ảnh đã hết hạn để còn chỗ lưu ảnh mới.",
   rooms: "Thông tin máy, chế độ lật ảnh, trạng thái kết nối và liên kết cài máy chụp.",
   screens: "Ảnh và lời mời trên màn hình chờ: cấu hình chung cho mọi máy hoặc riêng từng máy.",
   themes: "Nhóm khung theo chủ đề, bật / tắt chủ đề và sắp xếp thứ tự khách thấy.",
@@ -165,7 +164,7 @@ export const NAV_DESCRIPTIONS = {
   stickers: "Nhãn dán khách dán lên khung ở màn chọn ảnh của máy chụp.",
   filters: "Màu ảnh khách chọn ở màn chọn ảnh của máy chụp: bộ lọc có sẵn và filter riêng của tiệm.",
   "rx1-output": "Chỉnh độ tối và độ nét bản in RX1; lưu trên web để các máy in tự nhận.",
-  "bill-acceptor": "Kết nối và thử máy nhận tiền giấy của phòng Photobooth — mở trang trên chính máy tính phòng chụp; kèm hướng dẫn lắp và gỡ lỗi.",
+  "bill-acceptor": "Kết nối và thử máy nhận tiền trên máy tính phòng chụp.",
   "kiosk-texts": "Thời gian khách chọn ảnh và chữ trên màn hình máy chụp: phòng photobooth, phòng Selfbooth và các màn chung.",
   users: "Tài khoản nhân viên, chi nhánh phụ trách và phân quyền truy cập.",
 };

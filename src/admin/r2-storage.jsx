@@ -44,9 +44,7 @@ export const r2StorageLevel = (r2) =>
           ? "warning"
           : "normal";
 
-// Tiền R2 đã tính tới hôm nay, quy ra tiền đồng (16/11 chủ tiệm: "tính tiền hiện tại là bao nhiêu", bỏ phần dự kiến
-// cuối tháng, "đổi luôn USD sang tiền Việt"). Cloudflare tính bằng USD; tỉ giá ước tính do máy chủ gửi (USD_VND_RATE),
-// máy chủ cũ chưa gửi thì dùng 26.400 đ. USD chỉ còn ở dòng nhỏ để đối chiếu với hoá đơn Cloudflare.
+// Quy đổi chi phí tháng hiện tại theo tỉ giá máy chủ gửi.
 const DEFAULT_VND_PER_USD = 26_400;
 const rateOf = (b) => (Number(b?.vndPerUsd) > 0 ? Number(b.vndPerUsd) : DEFAULT_VND_PER_USD);
 const dong = (value) => `${new Intl.NumberFormat("vi-VN").format(value)} đ`;
@@ -102,10 +100,6 @@ export function R2StorageWarning({ onOpenStorage }) {
 function R2Billing({ r2, level }) {
   const b = r2.billing;
   const month = Number(b.period.start.slice(5, 7));
-  const cloudflare = b.source === "cloudflare";
-  const price = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 }).format(b.pricePerGBMonth);
-  // Giá một GB-tháng quy ra đồng: 0,015 USD × 26.400 = 396 đ.
-  const priceVnd = dong(Math.round(b.pricePerGBMonth * rateOf(b)));
   return (
     <>
       <div className="storage-r2-metrics">
@@ -114,7 +108,6 @@ function R2Billing({ r2, level }) {
             <Gauge size={16} aria-hidden="true" /> Đã tính tháng {month} (đến hôm nay)
           </span>
           <strong>{number.format(b.monthToDate)} GB-tháng</strong>
-          <small>Miễn phí {number.format(b.freeGBMonths)} GB-tháng mỗi tháng</small>
         </article>
         <article className="storage-r2-remaining">
           <span>
@@ -123,33 +116,29 @@ function R2Billing({ r2, level }) {
           <strong>{vnd(b.monthToDateCostUSD, b)}</strong>
           <small>
             {b.monthToDateCostUSD > 0
-              ? `Vượt ${number.format(b.monthToDate - b.freeGBMonths)} GB-tháng × ${priceVnd} · Cloudflare tính ${usd(b.monthToDateCostUSD)}`
-              : "Còn trong mức miễn phí"}
+              ? `Vượt ${number.format(b.monthToDate - b.freeGBMonths)} GB-tháng · ${usd(b.monthToDateCostUSD)}`
+              : b.source !== "cloudflare" && b.missingDays > 0
+                ? "Chưa đủ số liệu để chốt phí"
+                : "Còn trong mức miễn phí"}
           </small>
         </article>
       </div>
       <StorageCapacity
         level={level}
-        label={`Mức theo dõi: ${number.format(b.limitGBMonths)} GB-tháng${b.limitGBMonths === b.freeGBMonths ? " (miễn phí của R2)" : ""}`}
+        label={b.limitGBMonths === b.freeGBMonths
+          ? `Miễn phí ${number.format(b.freeGBMonths)} GB-tháng`
+          : `Mức theo dõi: ${number.format(b.limitGBMonths)} GB-tháng`}
         percent={b.usagePercent}
         ariaLabel="Phần trăm GB-tháng R2 đã tính tháng này"
-      >
-        R2 tính tiền theo GB-tháng: dung lượng đỉnh mỗi ngày cộng lại ÷ 30. Miễn phí {number.format(b.freeGBMonths)} GB-tháng,
-        sau đó khoảng {priceVnd} / GB-tháng ({price} USD). Tiền đồng quy đổi theo tỉ giá ước tính {dong(rateOf(b))} / USD.
-      </StorageCapacity>
+      />
       <p className="storage-r2-now">
         <Image size={16} aria-hidden="true" /> Đang lưu lúc này: <b>{storageSize(r2.usedBytes)}</b>
-        {knownSize(r2.files) ? ` · ${number.format(r2.files)} file` : ""} — ảnh hết hạn được xoá dần nên số này lên xuống
-        trong ngày.
+        {knownSize(r2.files) ? ` · ${number.format(r2.files)} file` : ""}
       </p>
-      <p className="storage-r2-source">
-        {cloudflare
-          ? "Số đo lấy từ Cloudflare, giống trang Billing."
-          : b.missingDays > 0
-            ? `Máy chủ tự đo mỗi giờ từ ${b.firstMeasured ? dayMonth(b.firstMeasured) : "hôm nay"}; ${b.missingDays} ngày đầu tháng chưa có số đo nên số trên thấp hơn hoá đơn. Số chính xác: Cloudflare → Billing (hoặc thêm CLOUDFLARE_API_TOKEN trên máy chủ để trang này đọc thẳng số của Cloudflare).`
-            : "Máy chủ tự đo mỗi giờ (lấy đỉnh từng ngày)."}
-      </p>
-      {b.cloudflare?.error && <p className="storage-r2-source is-warn">{b.cloudflare.error}</p>}
+      {b.source !== "cloudflare" && <p className="storage-r2-source">
+        Số liệu ước tính{b.firstMeasured ? ` từ ${dayMonth(b.firstMeasured)}` : ""}
+        {b.missingDays > 0 ? ` · thiếu ${number.format(b.missingDays)} ngày` : ""}
+      </p>}
     </>
   );
 }
@@ -177,17 +166,10 @@ export function R2Storage() {
                 : "Chưa đủ số liệu"}
         </span>
       </header>
-      <p className="storage-store-copy">
-        {r2.active
-          ? "Đang nhận ảnh mới tại đây. Ảnh cũ trong MongoDB vẫn xem và tải được."
-          : "Ảnh mới đang lưu trong MongoDB. R2 chưa được bật để nhận ảnh mới."}
-      </p>
       {r2.error && <ErrorBox error={r2.error} />}
+      {r2.configured && !r2.active && !r2.error && <p className="storage-r2-status">Ảnh mới đang lưu trong MongoDB.</p>}
       {!r2.configured && !r2.error ? (
-        <p className="storage-r2-status">
-          Chưa kết nối kho ảnh. Cần tạo bucket R2 và cấu hình kết nối trên máy
-          chủ.
-        </p>
+        <p className="storage-r2-status">R2 chưa kết nối.</p>
       ) : billing ? (
         <R2Billing r2={r2} level={level} />
       ) : (
@@ -231,10 +213,7 @@ export function R2Storage() {
               label={`Mức theo dõi: ${number.format(r2.quota.limitGB)} GB`}
               percent={r2.quota.usagePercent}
               ariaLabel="Phần trăm dung lượng kho ảnh R2"
-            >
-              Cảnh báo từ 80%, cần chú ý từ 90%. Mức theo dõi không chặn lưu
-              ảnh.
-            </StorageCapacity>
+            />
           )}
         </>
       )}
