@@ -247,6 +247,8 @@ phiên bản và phần mềm Fujifilm đang cài, nên cần thử trên đúng
 
 ### Hẹn giờ chụp trong phòng Photobooth
 
+**Tự chụp trên Fuji X‑T3.** Xoay vòng **DRIVE** về **S**, rồi mở **MENU/OK → SHOOTING SETTING → INTERVAL TIMER SHOOTING**. Đặt **INTERVAL** là **0h 00m 05s** và **NUMBER OF TIMES** theo số tấm của gói. Mở lượt trên PTB, chọn **START WAITING TIME → 0h 0m** trên Fuji và bấm **MENU/OK**. [Hình các màn hình menu của Fuji](https://app.fujifilm-dsc.com/en/manual/x-t3/x-t3_omw_en_s_f.pdf#page=154)
+
 **Bấm dây cắm thẳng vào Fuji X‑T3.** Trên máy ảnh, vào **Shooting Setting → Self‑Timer**, chọn **2 SEC** hoặc **10 SEC** rồi bấm dây chụp. Máy ảnh tự đếm ngược. Chọn **Shutter Type → Mechanical Shutter** để nghe tiếng màn trập cơ. [Hướng dẫn Fuji X‑T3](https://fujifilm-dsc.com/en-int/manual/x-t3/menu_shooting/shooting_setting/index.html#self-timer)
 
 **Bấm nút hẹn giờ trên màn hình.**

@@ -760,7 +760,7 @@ test("shutter settings verify the saved Arduino, recover after reconnect and con
   try {
     await page.goto(base);
     await openSettings();
-    await onScreen.getByText("Dây bấm cắm vào Fuji X‑T3", { exact: true }).waitFor();
+    await onScreen.getByRole("region", { name: "Fuji X‑T3 · Tự chụp mỗi 5 giây trên máy ảnh" }).waitFor();
     assert.equal(await connect.isVisible(), false);
     assert.equal(await page.evaluate(() => window.shutterPermissionRequests), 0);
     await onScreen.getByText("Hẹn giờ từ màn hình qua Arduino", { exact: true }).click();

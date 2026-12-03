@@ -32,11 +32,22 @@ function ShutterOptions({ folder, mode, onChange, webcamTest, onUseCamera }) {
         <p>Tắt chế độ thử webcam để nhận ảnh từ máy Fujifilm.</p>
         <Button type="button" className="outline small" onClick={onUseCamera}>Tắt chế độ thử webcam</Button>
       </div>}
-      <div className="kiosk-shutter-status is-native">
-        <strong>Dây bấm cắm vào Fuji X‑T3</strong>
-        <p>Trên máy ảnh, vào <b>Shooting Setting → Self‑Timer</b>, chọn <b>2 SEC</b> hoặc <b>10 SEC</b>. Bấm dây như thường, máy ảnh sẽ đếm rồi chụp.</p>
-        <p>Chọn <b>Shutter Type → Mechanical Shutter</b> để nghe tiếng màn trập cơ.</p>
-      </div>
+      <section className="kiosk-shutter-status is-native" aria-labelledby="fuji-xt3-timer-title">
+        <strong id="fuji-xt3-timer-title">Fuji X‑T3 · Tự chụp mỗi 5 giây trên máy ảnh</strong>
+        <ol className="kiosk-shutter-steps">
+          <li>Xoay vòng <b>DRIVE</b> dưới núm ISO về <b>S</b> để chụp từng tấm.</li>
+          <li>Bấm <b>MENU/OK</b> → tab hình máy ảnh <b>SHOOTING SETTING</b>. Chọn <b>INTERVAL TIMER SHOOTING</b> ngay dưới <b>SELF-TIMER</b>.</li>
+          <li>Dùng phím trái/phải để chọn ô, lên/xuống để chỉnh số. Đặt <b>INTERVAL</b> thành <b>0h 00m 05s</b> và <b>NUMBER OF TIMES</b> theo số tấm của gói, ví dụ <b>004</b> là 4 tấm. Bấm <b>MENU/OK</b>.</li>
+          <li>Mở lượt chụp trên PTB. Trên Fuji, đặt <b>START WAITING TIME</b> thành <b>0h 0m</b>, rồi bấm <b>MENU/OK</b> để chạy chuỗi.</li>
+        </ol>
+        <p>5 giây là khoảng cách giữa các tấm. Bấm <b>CANCEL</b> trên Fuji để dừng chuỗi.</p>
+        <p>Để nghe tiếng màn trập cơ, chọn <b>SHOOTING SETTING → SHUTTER TYPE → MECHANICAL SHUTTER</b> trước khi chạy.</p>
+        <a href="https://app.fujifilm-dsc.com/en/manual/x-t3/x-t3_omw_en_s_f.pdf#page=154" target="_blank" rel="noreferrer">Xem hình menu X‑T3 của Fuji</a>
+        <details className="kiosk-shutter-advanced">
+          <summary>Dây bấm cắm vào Fuji X‑T3</summary>
+          <p>Vào <b>SHOOTING SETTING → SELF-TIMER</b>. Chọn <b>OFF</b> để bấm là chụp, hoặc <b>2 SEC</b> hay <b>10 SEC</b> để đếm sau mỗi lần bấm dây.</p>
+        </details>
+      </section>
       <details className="kiosk-shutter-advanced" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary>Hẹn giờ từ màn hình qua Arduino</summary>
         {open && <ShutterControls folder={folder} mode={mode} onChange={onChange} webcamTest={webcamTest} />}
@@ -130,7 +141,7 @@ function ShutterControls({ folder, mode, onChange, webcamTest }) {
         <ol>
           <li>Cắm USB của Arduino vào máy tính và dùng cổng riêng với máy nhận tiền.</li>
           <li>Nối mạch cách ly vào cổng remote 2,5 mm trên Fuji X‑T3 theo sơ đồ trong chương trình.</li>
-          <li>Chọn màn trập cơ, tắt Self‑Timer trên máy ảnh và mở X Acquire.</li>
+          <li>Trên Fuji X‑T3, xoay <b>DRIVE</b> về <b>S</b>. Vào <b>MENU/OK → SHOOTING SETTING</b> và đặt <b>SELF-TIMER → OFF</b>, <b>SHUTTER TYPE → MECHANICAL SHUTTER</b>. Mở X Acquire để nhận JPEG.</li>
         </ol>
         <a href={SHUTTER_SKETCH_URL} download>Tải chương trình Arduino</a>
       </details>

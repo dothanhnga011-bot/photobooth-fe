@@ -73,6 +73,19 @@
     background: #f5eee6;
     color: #503928;
   }
+  .kiosk-shutter-status.is-native .kiosk-shutter-advanced {
+    margin-top: 8px;
+  }
+  .kiosk-shutter-status.is-native .kiosk-shutter-advanced p {
+    margin: 6px 0 0;
+  }
+  .kiosk-shutter-steps {
+    display: grid;
+    gap: 5px;
+    margin: 8px 0;
+    padding-inline-start: 22px;
+    list-style: decimal;
+  }
   .kiosk-shutter-status.is-warn {
     background: #fdf0dd;
     color: #8a5414;
