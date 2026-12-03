@@ -33,18 +33,16 @@
     overflow: hidden;
     background: #000;
   }
-  .shoot-latest-full img {
+  /* Tấm mới chồng đúng lên tấm đang hiện (KioskShoot useLayers), không mờ dần: ảnh lên nhanh nhất có thể. Ảnh gốc
+     6240 px nằm ngoài lưới nên không đẩy ô ảnh to ra. */
+  .shoot-latest-full > img,
+  .shoot-latest > img {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
     height: 100%;
     object-fit: contain;
-    animation: shoot-latest-in 0.4s ease-out both;
-  }
-  @keyframes shoot-latest-in {
-    from { opacity: 0; scale: 0.96; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shoot-latest-full img { animation: none; }
   }
   .shoot-latest-full-empty {
     display: grid;
@@ -112,6 +110,14 @@
   }
   .shoot-stage .camera-flash {
     z-index: 4;
+    /* Ảnh lên gần như cùng lúc với nháy trắng: nháy ngắn và nhẹ để không che ảnh. */
+    animation-duration: 0.16s;
+  }
+  .shoot-latest-pending.is-late {
+    animation: shoot-late 0.2s 1.5s both;
+  }
+  @keyframes shoot-late {
+    from { opacity: 0; }
   }
   /* Chưa có hình trực tiếp: nền nâu tối thay cho màn đen trơn, thẻ báo ở giữa. */
   .shoot-screen.no-live .shoot-stage {
@@ -398,15 +404,15 @@
     flex: none;
   }
   /* Ảnh vừa chụp: trượt vào đầu cột, viền xanh một lúc. */
+  .shoot-thumbs li.is-newest {
+    animation: shoot-thumb-in 0.18s ease-out both;
+  }
   .shoot-thumbs li.is-newest img {
     border-color: #4caf6e;
-    animation: shoot-thumb-in 0.45s ease-out both;
   }
   @keyframes shoot-thumb-in {
     from {
-      opacity: 0;
-      translate: 0 -14px;
-      scale: 0.92;
+      translate: 0 -10px;
     }
   }
   .shoot-thumb-no {
@@ -435,7 +441,7 @@
     font-weight: 600;
   }
   @media (prefers-reduced-motion: reduce) {
-    .shoot-thumbs li.is-newest img {
+    .shoot-thumbs li.is-newest {
       animation: none;
     }
   }
@@ -449,6 +455,15 @@
     object-fit: cover;
     background: #e5d6c8;
     box-shadow: 0 2px 6px rgb(74 50 38 / 18%);
+  }
+  /* Hình mới chồng đúng lên hình đang có, nền trong để không che trước khi vẽ xong. */
+  .shoot-screen .shoot-rail .shoot-thumbs img + img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    box-shadow: none;
   }
   /* Kết thúc sớm: nút có chữ, đủ lớn để chạm trên màn hình cảm ứng */
   .shoot-end {

@@ -78,6 +78,11 @@ function run(task, makeInput, fallback) {
   return result;
 }
 
+// Mở sẵn worker khi vào màn chụp, để tấm ảnh đầu tiên không phải chờ tải và khởi động nó.
+export function warmImageWorker() {
+  try { getWorker(); } catch { /* không có worker: xử lý trên trang như trước */ }
+}
+
 export function prepareCameraImageAsync(file, mirror) {
   return run("camera", () => ({ input: { file, mirror } }),
     () => prepareCameraImage(file, mirror));

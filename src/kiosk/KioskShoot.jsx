@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   PiArrowClockwiseBold,
   PiCameraBold,
@@ -9,13 +9,15 @@ import {
 } from "react-icons/pi";
 import { Button } from '../studio';
 import { CameraPreview } from './CameraPreview.jsx';
+import { shotsOnScreen } from "./arrivals.js";
 import { playCountdownBeep, playShutterSound } from "./kiosk-audio.js";
 import { useKioskText } from "./use-kiosk-text.js";
 
 // Ảnh trên máy (Blob) hoặc trên máy chủ (URL).
 export function useObjectUrl(source) {
   const [object, setObject] = useState(null);
-  useEffect(() => {
+  // Layout effect: có địa chỉ ảnh ngay trong khung hình này, không vẽ ô trống một khung hình rồi mới tới ảnh.
+  useLayoutEffect(() => {
     if (!(source instanceof Blob)) {
       setObject(null);
       return;
@@ -27,9 +29,44 @@ export function useObjectUrl(source) {
   // Never expose the previous guest's URL while the next effect is waiting.
   return typeof source === "string" ? source : object && object.source === source ? object.url : "";
 }
+// Ảnh gốc của máy ảnh chưa lật như ảnh xem trước: lật bằng CSS (chế độ gương).
+const flip = (shot) => (shot?.flip ? { transform: "scaleX(-1)" } : undefined);
+// Ảnh 26 MP cần ~0,3 giây để vẽ: giữ tấm đang hiện nằm dưới trong lúc đó, màn không nháy đen giữa hai tấm (khách bấm
+// liên tiếp thì giữ vài tấm gần nhất). Hai tấm khác chiều (ngang / dọc) thì bỏ tấm cũ ngay khi tấm mới tải xong,
+// không để nó lòi ra hai bên.
+const SETTLE_MS = 1200;
+const MAX_LAYERS = 3;
+const isTall = (image) => image.naturalHeight > image.naturalWidth;
+function useLayers(src, style) {
+  const stack = useRef([]);
+  const [, redraw] = useState(0);
+  const now = src ? { src, style } : null;
+  const keepOnly = (layer) => {
+    stack.current = [layer];
+    redraw((n) => n + 1);
+  };
+  const onLoad = (event) => {
+    const under = event.currentTarget.previousElementSibling;
+    if (event.currentTarget.getAttribute("src") !== src || under?.tagName !== "IMG" ||
+      isTall(under) === isTall(event.currentTarget)) return;
+    keepOnly(now);
+  };
+  useEffect(() => {
+    if (!src) return;
+    stack.current = [...stack.current.filter((layer) => layer.src !== src), { src, style }].slice(-MAX_LAYERS);
+    const timer = setTimeout(() => keepOnly({ src, style }), SETTLE_MS);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- style đi theo src (cùng một tấm ảnh)
+  }, [src]);
+  const layers = now ? [...stack.current.filter((layer) => layer.src !== src), now].slice(-MAX_LAYERS) : stack.current;
+  return { layers, onLoad };
+}
+// Ô ảnh nhỏ: ảnh xem nhanh rồi ảnh xem trước, hình mới chồng lên hình cũ nên không có khung hình trống lúc đổi.
 function Thumb({ shot }) {
-  const src = useObjectUrl(shot.preview);
-  return src ? <img src={src} alt="" /> : <span className="shoot-thumb-empty" />;
+  const { layers } = useLayers(useObjectUrl(shot.preview), flip(shot));
+  return layers.length ? layers.map((layer) => (
+    <img key={layer.src} decoding="async" src={layer.src} style={layer.style} alt="" />
+  )) : <span className="shoot-thumb-empty" />;
 }
 // Monitor orientation controls the PTB split, independently of camera rotation.
 function usePortrait() {
@@ -47,11 +84,13 @@ function usePortrait() {
 // Selfbooth shows the JPEG in the main stage; portrait PTB puts it below live view.
 function Latest({ shot, number, receiving, full = false }) {
   const src = useObjectUrl(shot?.preview);
+  const { layers, onLoad } = useLayers(src, flip(shot));
   return (
     <figure className={full ? 'shoot-latest-full' : 'shoot-latest'} aria-label="Ảnh vừa chụp">
-      {src ? (
-        <img key={src} src={src} alt={`Ảnh ${number} vừa chụp`} />
-      ) : (
+      {shot && layers.length ? layers.map((layer) => (
+        <img key={layer.src} decoding="async" src={layer.src} style={layer.style} onLoad={onLoad}
+          alt={layer.src === src ? `Ảnh ${number} vừa chụp` : ""} />
+      )) : (
         <span className={full ? 'shoot-latest-full-empty' : 'shoot-latest-empty'}>
           <PiImagesDuotone aria-hidden="true" />
           Ảnh vừa chụp sẽ hiện ở đây
@@ -59,7 +98,7 @@ function Latest({ shot, number, receiving, full = false }) {
       )}
       {src && !full && <b className="shoot-latest-no">Ảnh {number}</b>}
       {receiving && (
-        <span className="shoot-latest-pending" role="status">
+        <span className={`shoot-latest-pending${receiving === "late" ? " is-late" : ""}`} role="status">
           <span className="spinner" aria-hidden="true" /> Đang nhận ảnh…
         </span>
       )}
@@ -87,9 +126,10 @@ export function KioskShoot({
   sessionLeft,
   taken,
   quota,
-  shots,
+  shots: saved,
+  arrivals = [],
   flash,
-  receiving,
+  receiving: working,
   ending,
   onEnd,
   onReopenCamera,
@@ -105,7 +145,11 @@ export function KioskShoot({
   const t = useKioskText();
   const enough = taken >= Math.max(1, minShots);
   const photoStage = selfbooth || !showLive;
-  const latestShot = shots.at(-1);
+  // Tấm vừa chụp hiện trước khi lưu xong vào máy: ảnh xem nhanh trong tệp, rồi ảnh gốc (giữ tới khi có tấm mới hơn).
+  const { shots, latest: latestShot, waiting, rough } = shotsOnScreen(saved, arrivals);
+  const receiving = working && !waiting;
+  // Ảnh xem nhanh lên rồi mà ảnh gốc về chậm: sau 1,5 giây mới báo đang nhận (CSS).
+  const latestReceiving = receiving || (working && rough ? "late" : false);
   const [webcamPreviewShot, setWebcamPreviewShot] = useState(null);
   const showPhoto = photoStage && (!showLive || (latestShot && latestShot.key !== webcamPreviewShot));
   const showLatest = !photoStage && portrait;
@@ -136,7 +180,8 @@ export function KioskShoot({
   useEffect(() => {
     rail.current?.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }, [shots.length, receiving]);
-  const progress = quota ? Math.min(100, (Math.min(taken, quota) / quota) * 100) : 0;
+  const shown = taken + waiting;
+  const progress = quota ? Math.min(100, (shown / quota) * 100) : 0;
   // Phát âm thanh đếm ngược "3, 2, 1"
   const lastCount = useRef(null);
   useEffect(() => {
@@ -184,7 +229,7 @@ export function KioskShoot({
             <button type="button" onClick={() => webcam.onToggle(false)}>Tắt</button>
           </div>}
         </>}
-        {showPhoto && <Latest shot={latestShot} number={shots.length} receiving={receiving} full />}
+        {showPhoto && <Latest shot={latestShot} number={shots.length} receiving={latestReceiving} full />}
         {centerCount ? (
           <strong className="shoot-count" key={`${phase}-${webcam?.count ? "snap" : ""}${centerCount}`} role="timer" aria-live="assertive">
             {centerCount}
@@ -213,7 +258,7 @@ export function KioskShoot({
       </div>
 
       <aside className="shoot-rail" aria-label={photoStage ? "Thời gian và nút chụp xong" : "Thời gian và ảnh đã chụp"}>
-          {showLatest && <Latest shot={latestShot} number={shots.length} receiving={receiving} />}
+          {showLatest && <Latest shot={latestShot} number={shots.length} receiving={latestReceiving} />}
           {/* Còn dưới 1 phút: đồng hồ đỏ, nhấp nháy. */}
           <div className={`shoot-timer${phase === "shoot" && sessionLeft < 60 ? " is-urgent" : ""}`} role="timer">
             <span>THỜI GIAN CÒN LẠI</span>
@@ -221,8 +266,8 @@ export function KioskShoot({
             <strong>{phase === "ready" && !waitingStart ? "—" : clock(sessionLeft)}</strong>
             <div className="shoot-progress">
               <small>
-                {!quota ? <>Đã chụp <b>{taken}</b> ảnh</>
-                  : <>Đã chụp <b>{Math.min(taken, quota || taken)}</b>/{quota || "∞"} tấm</>}
+                {!quota ? <>Đã chụp <b>{shown}</b> ảnh</>
+                  : <>Đã chụp <b>{Math.min(shown, quota)}</b>/{quota} tấm</>}
               </small>
               {quota > 0 && (
                 <i aria-hidden="true">
@@ -240,7 +285,7 @@ export function KioskShoot({
               </li>
             )}
             {[...shots].reverse().map((shot, i) => (
-              <li key={shot.key} className={i === 0 && !receiving ? "is-newest" : ""}>
+              <li key={shots.length - i} className={i === 0 && !receiving ? "is-newest" : ""}>
                 <Thumb shot={shot} />
                 <b className="shoot-thumb-no">{shots.length - i}</b>
               </li>

@@ -16,6 +16,7 @@ const fixture = `
   import { MemoryRouter } from 'react-router-dom';
   import { StudioContext, ToastProvider } from '/src/studio.jsx';
   import { Kiosk } from '/src/kiosk/Kiosk.jsx';
+  import { withEmbeddedPreview } from '/test/camera-jpeg.js';
   window.deliverCanonPhoto = async (number, orientation = 1) => {
     const folder = await navigator.storage.getDirectory();
     const file = await folder.getFileHandle('IMG_' + number + '.JPG', { create: true });
@@ -28,6 +29,41 @@ const fixture = `
     const jpeg = orientation === 1 ? blob : new Blob([blob.slice(0,2),exif,blob.slice(2)],{type:'image/jpeg'});
     const write = await file.createWritable(); await write.write(jpeg); await write.close();
   };
+  // Ảnh cỡ thật (có nhiễu hạt nên trên 200 KB): trái đỏ, phải xanh, để thấy ảnh có lật hay không.
+  const noisePhoto = async (width, height, top = 0, quality = .9) => {
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d'), data = ctx.createImageData(width, height);
+    for (let i = 0; i < data.data.length; i += 4) {
+      const left = (i / 4) % width < width / 2, n = Math.random() * 60, bar = Math.floor(i / 4 / width) < top || Math.floor(i / 4 / width) >= height - top;
+      data.data.set(bar ? [0, 0, 0, 255] : [left ? 190 + n : n, n, left ? n : 190 + n, 255], i);
+    }
+    ctx.putImageData(data, 0, 0);
+    return new Uint8Array(await (await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))).arrayBuffer());
+  };
+  const put = async (name, bytes, more = false) => {
+    const folder = await navigator.storage.getDirectory();
+    const write = await (await folder.getFileHandle(name, { create: true })).createWritable({ keepExistingData: more });
+    await write.write({ type: 'write', position: more ? window.cameraFiles[name].sent : 0, data: bytes }); await write.close();
+    if (window.cameraFiles[name]) window.cameraFiles[name].sent += bytes.length;
+  };
+  window.cameraFiles = {};
+  window.deliverCameraPhoto = async (name, width = 1800, height = 1200) => {
+    const bytes = await noisePhoto(width, height);
+    await put(name, bytes);
+    return bytes.length;
+  };
+  // Ảnh kiểu Fujifilm: có ảnh xem nhanh 640 × 480 (dải đen trên dưới) ở đầu tệp, ghi từng phần như phần mềm máy ảnh.
+  window.startFujiPhoto = async (name, options) => {
+    const bytes = withEmbeddedPreview(await noisePhoto(1800, 1200), await noisePhoto(640, 480, 27, .6), options);
+    window.cameraFiles[name] = { bytes, sent: 0 };
+    await put(name, bytes.subarray(0, Math.min(260000, bytes.length - 1000)));
+  };
+  window.finishFujiPhoto = (name) => put(name, window.cameraFiles[name].bytes.subarray(window.cameraFiles[name].sent), true);
+  window.removeCameraFile = async (name) => (await navigator.storage.getDirectory()).removeEntry(name);
+  // Giữ lại việc thu nhỏ ảnh (worker): cái hiện trên màn lúc này chỉ có thể là ảnh gốc.
+  const post = Worker.prototype.postMessage, held = [];
+  window.holdPhotoWorker = () => { Worker.prototype.postMessage = function (...args) { held.push(() => post.apply(this, args)); }; };
+  window.releasePhotoWorker = () => { Worker.prototype.postMessage = post; held.splice(0).forEach(run => run()); };
   import '/src/tailwind.css';
   if (new URLSearchParams(location.search).has('canon-folder')) {
     // OPFS is already granted; it is only the fixture's source of camera JPEGs.
@@ -224,7 +260,8 @@ test('Selfbooth settings preview rotates, but capture uses external HDMI and kee
     await latest.waitFor({timeout:15000});
     await b.page.waitForFunction(()=>document.querySelector('.shoot-latest-full img')?.naturalWidth>0);
     const dimensions=await latest.evaluate(img=>[img.naturalWidth,img.naturalHeight,getComputedStyle(img).transform]);
-    assert.deepEqual(dimensions,[800,1200,'none'],'HDMI rotation must not turn the portrait JPEG back sideways');
+    // Chỉ lật gương (ảnh gốc hiện thẳng, chưa qua bước thu nhỏ), không xoay.
+    assert.deepEqual(dimensions,[800,1200,'matrix(-1, 0, 0, 1, 0, 0)'],'HDMI rotation must not turn the portrait JPEG back sideways');
     await b.page.locator('.camera-flash').waitFor({state:'detached'});
     await b.page.screenshot({path:join(screenDir,'selfbooth-external-live-jpeg.png')});
     assert.deepEqual(b.errors,[]);
@@ -395,7 +432,8 @@ for (const count of [1, 2]) test(`Selfbooth room (${count}-photo layout): 12 Fuj
     });
     const latest = b.page.getByRole('img', { name: 'Ảnh 12 vừa chụp' });
     await latest.waitFor({ timeout: 30000 });
-    assert.equal(await b.page.locator('.shoot-latest-full img').count(), 1);
+    // Tấm trước còn nằm dưới một lúc trong khi tấm mới được vẽ, rồi chỉ còn tấm mới nhất.
+    await b.page.waitForFunction(() => document.querySelectorAll('.shoot-latest-full img').length === 1);
     assert.equal(await b.page.locator('.shoot-thumbs').count(), 0);
     assert.equal(await b.page.locator('.shoot-screen.phase-shoot').count(), 1, 'does not auto-finish at the legacy quota');
     // Chụp xong: không chọn ảnh ở máy chụp — hiện mã QR để khách chọn ảnh, làm đẹp và in trên điện thoại.
@@ -511,4 +549,207 @@ test("the live view and the photos flip together: like a mirror by default, stra
       "none", "not flipped on screen, as the photos are not flipped");
     assert.deepEqual(straight.errors, []);
   } finally { await straight.close(); }
+});
+
+// Màu trung bình quanh một điểm của ảnh đang hiện trên màn: "đỏ" / "xanh".
+async function colourAt(page, box, x) {
+  const shot = await page.screenshot({ clip: { x: box.x + box.width * x - 4, y: box.y + box.height / 2 - 4, width: 8, height: 8 } });
+  return page.evaluate(async (png) => {
+    const image = await createImageBitmap(await (await fetch("data:image/png;base64," + png)).blob());
+    const ctx = Object.assign(document.createElement("canvas"), { width: 8, height: 8 }).getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    let red = 0, blue = 0;
+    const { data } = ctx.getImageData(0, 0, 8, 8);
+    for (let i = 0; i < data.length; i += 4) { red += data[i]; blue += data[i + 2]; }
+    return red > blue * 1.5 ? "đỏ" : blue > red * 1.5 ? "xanh" : `? ${red}/${blue}`;
+  }, shot.toString("base64"));
+}
+
+for (const kind of ["selfbooth", "photobooth"]) test(`the camera's own JPEG is on screen before it is resized and saved (${kind})`, async () => {
+  const portrait = kind === "photobooth";
+  const b = await booth(fakeCamera, { webcam: false, room: { _id: "room", kind, flip: "device" }, query: "?canon-folder=1",
+    viewport: portrait ? { width: 1080, height: 1920 } : { width: 1366, height: 768 },
+    extra: portrait ? { shots: 8, source: "counter", printSize: "full" } : { printSize: "large" } });
+  const frame = portrait ? ".shoot-latest" : ".shoot-latest-full";
+  const order = () => b.page.evaluate(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length || 0);
+  const steady = async (number) => {
+    await b.page.locator(`${frame} img[alt="Ảnh ${number} vừa chụp"]`).waitFor({ timeout: 15000 });
+    await b.page.locator(".camera-flash").waitFor({ state: "detached" });
+    await b.page.waitForTimeout(400);
+  };
+  try {
+    await b.page.locator(".shoot-screen.phase-shoot").waitFor();
+    // Mạng hỏng: ảnh ở lại trên máy (máy chủ giả không giữ ảnh), để kiểm tra lúc tải lại trang.
+    await b.page.route("**/api/kiosk/photo**", (route) => route.fulfill({ status: 503, json: { message: "offline" } }));
+    await b.page.route("**/api/kiosk/photo/**", (route) => route.fulfill({ status: 503, json: { message: "offline" } }));
+    await b.page.waitForTimeout(800);
+    await b.page.evaluate(() => window.holdPhotoWorker());
+    assert.ok(await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0001.JPG")) > 200_000);
+    await steady(1);
+    assert.equal(await b.page.locator(`${frame} img`).evaluate((img) => img.naturalWidth), 1800, "this is the original, not the 1600 px preview");
+    assert.equal(await order(), 0, "not counted as taken until it is saved on this computer");
+    await b.page.getByText(portrait ? "Đã chụp 1/8 tấm" : "Đã chụp 1 ảnh").waitFor();
+    assert.equal(await b.page.getByText("Đang nhận ảnh…").count(), 0);
+    // Khung ảnh không bị ảnh gốc đẩy to ra; ảnh lật như soi gương giống ảnh xem trước.
+    const [box, outer] = await Promise.all([b.page.locator(`${frame} img`).boundingBox(), b.page.locator(frame).boundingBox()]);
+    assert.deepEqual([box.width, box.height].map(Math.round), [outer.width, outer.height].map(Math.round));
+    assert.ok(outer.x >= 0 && outer.x + outer.width <= b.page.viewportSize().width + 1 && outer.y + outer.height <= b.page.viewportSize().height + 1);
+    const before = [await colourAt(b.page, box, 0.25), await colourAt(b.page, box, 0.75)];
+    const screenDir = join(tmpdir(), "photobooth-fe-kiosk-webcam");
+    await mkdir(screenDir, { recursive: true });
+    await b.page.screenshot({ path: join(screenDir, `original-first-${kind}.png`) });
+    await b.page.evaluate(() => window.releasePhotoWorker());
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 1);
+    assert.equal(await b.page.locator(`${frame} img`).evaluate((img) => img.naturalWidth), 1800, "no swap, no flicker once it is saved");
+    // Tấm thứ hai: tấm đầu nằm dưới cho tới khi tấm mới vẽ xong, rồi chỉ còn một tấm.
+    await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0002.JPG"));
+    await steady(2);
+    await b.page.waitForFunction((selector) => document.querySelectorAll(selector).length === 1, `${frame} img`);
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 2);
+    // Bấm liên tiếp: tấm ngay trước luôn nằm sát dưới tấm mới (không nháy lại tấm cũ hơn), tối đa 3 lớp, tấm mới ở trên cùng.
+    const seen = await b.page.evaluate(async (selector) => {
+      const orders = new Set();
+      const look = () => orders.add([...document.querySelectorAll(selector)].map((img) => img.src).join(" "));
+      const watch = new MutationObserver(look);
+      watch.observe(document.body, { childList: true, subtree: true });
+      for (const name of ["DSCF0011.JPG", "DSCF0012.JPG", "DSCF0013.JPG"]) await window.deliverCameraPhoto(name, 900, 600);
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      watch.disconnect();
+      return [...orders].filter(Boolean).map((order) => order.split(" "));
+    }, `${frame} img`);
+    const arrival = seen.map((order) => order.at(-1)).filter((src, i, all) => all.indexOf(src) === i);
+    assert.equal(arrival.length, 4, "the photo already on screen, then three more on top, one after another");
+    for (const order of seen) {
+      assert.ok(order.length <= 3);
+      if (order.length > 1) assert.equal(order.at(-2), arrival[arrival.indexOf(order.at(-1)) - 1], "the photo right below is the previous one");
+    }
+    assert.equal(seen.at(-1).length, 1);
+    // Ảnh dọc sau ảnh ngang: tấm ngang không lòi ra hai bên.
+    await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0003.JPG", 1200, 1800));
+    await b.page.locator(`${frame} img[alt="Ảnh 6 vừa chụp"]`).waitFor({ timeout: 15000 });
+    await b.page.waitForFunction((selector) => document.querySelectorAll(selector).length === 1, `${frame} img`, { timeout: 900 });
+    // Tải lại trang: ảnh trên máy không nhận lần hai, ảnh xem trước lật cùng chiều với ảnh gốc lúc nãy.
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 6);
+    await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0004.JPG"));
+    await steady(7);
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 7);
+    await b.page.reload();
+    await steady(7);
+    assert.equal(await b.page.locator(`${frame} img`).evaluate((img) => img.naturalWidth), 1600);
+    assert.deepEqual([await colourAt(b.page, box, 0.25), await colourAt(b.page, box, 0.75)], before, "original and preview face the same way");
+    await b.page.waitForTimeout(1500);
+    assert.equal(await order(), 7);
+    assert.deepEqual(b.errors, []);
+  } finally { await b.close(); }
+});
+
+test("a photo that cannot be saved on this computer leaves the screen and comes back when saving works", async () => {
+  const b = await booth(fakeCamera, { webcam: false, room: { _id: "room", kind: "selfbooth", flip: "device" }, extra: { printSize: "large" } });
+  try {
+    await b.page.locator(".shoot-screen.phase-shoot").waitFor();
+    await b.page.waitForTimeout(800);
+    await b.page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, ...rest) {
+        if (value?.image && window.diskFull) throw new DOMException("Đĩa đầy", "QuotaExceededError");
+        return put.call(this, value, ...rest);
+      };
+      window.diskFull = true;
+    });
+    await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0001.JPG"));
+    await b.page.getByText("Không đọc được ảnh DSCF0001.JPG từ máy ảnh", { exact: false }).first().waitFor({ timeout: 15000 });
+    assert.equal(await b.page.evaluate(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length || 0), 0);
+    await b.page.evaluate(() => { window.diskFull = false; });
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 1, null, { timeout: 15000 });
+    await b.page.getByRole("img", { name: "Ảnh 1 vừa chụp" }).waitFor();
+    await b.page.waitForTimeout(1500);
+    assert.equal(await b.page.evaluate(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder.length), 1);
+    assert.deepEqual(b.errors, []);
+  } finally { await b.close(); }
+});
+
+const savedPhotos = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length || 0);
+for (const [name, kind, viewport] of [["Selfbooth", "selfbooth", { width: 1366, height: 768 }], ["PTB portrait", "photobooth", { width: 1080, height: 1920 }],
+  ["PTB landscape", "photobooth", { width: 1920, height: 1080 }]]) test(`${name}: the Fujifilm preview shows while the file is still being written, then the sharp photo, never a blank frame`, async () => {
+  const ptb = kind === "photobooth";
+  const b = await booth(fakeCamera, { webcam: false, room: { _id: "room", kind, flip: "device" }, query: "?canon-folder=1", viewport,
+    extra: ptb ? { shots: 4, source: "counter", printSize: "full" } : { printSize: "large" } });
+  const frame = !ptb ? ".shoot-latest-full" : viewport.height > viewport.width ? ".shoot-latest" : ".shoot-thumbs li:first-child";
+  const sharp = () => b.page.locator(`${frame} img`).last();
+  const width = (value) => b.page.waitForFunction(([selector, want]) => [...document.querySelectorAll(selector)].at(-1)?.naturalWidth === want, [`${frame} img`, value], { timeout: 15000 });
+  try {
+    await b.page.locator(".shoot-screen.phase-shoot").waitFor();
+    await b.page.waitForTimeout(800);
+    await b.page.evaluate(() => {
+      window.flashes = 0; window.blanks = 0;
+      new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.className === "camera-flash") window.flashes++;
+          if (node.nodeType === 1 && (node.matches(".shoot-thumb-empty") || node.matches(".shoot-latest-empty, .shoot-latest-full-empty"))) window.blanks++;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await b.page.evaluate(() => window.startFujiPhoto("DSCF0001.JPG"));
+    await width(640);
+    assert.equal(await sharp().evaluate((img) => img.naturalHeight), 427, "black bars removed");
+    await b.page.waitForTimeout(400);
+    const box = await sharp().boundingBox();
+    const colours = async () => [await colourAt(b.page, box, 0.25), await colourAt(b.page, box, 0.75)];
+    assert.deepEqual(await colours(), ["xanh", "đỏ"], "mirrored like the live view");
+    assert.equal(await savedPhotos(b.page), 0);
+    assert.equal(await b.page.getByRole("button", { name: "Chụp xong, chọn ảnh" }).isDisabled(), true, "a photo that has not arrived does not count");
+    const screenDir = join(tmpdir(), "photobooth-fe-kiosk-webcam");
+    await mkdir(screenDir, { recursive: true });
+    await b.page.screenshot({ path: join(screenDir, `quick-${name.replace(" ", "-")}.png`) });
+    await b.page.evaluate(() => window.finishFujiPhoto("DSCF0001.JPG"));
+    await width(1600);
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 1);
+    await b.page.waitForTimeout(300);
+    assert.deepEqual(await colours(), ["xanh", "đỏ"], "the sharp photo faces the same way");
+    assert.equal(await b.page.evaluate(() => window.flashes), 1, "one flash for one photo");
+    // Bấm liên tiếp khi máy đang bận thu nhỏ: tấm mới nhất lên ngay và không bị tấm trước đè lại.
+    await b.page.evaluate(() => window.holdPhotoWorker());
+    await b.page.evaluate(async () => {
+      for (const file of ["DSCF0002.JPG", "DSCF0003.JPG"]) { await window.startFujiPhoto(file); await window.finishFujiPhoto(file); }
+    });
+    await b.page.getByText(ptb ? "Đã chụp 3/4 tấm" : "Đã chụp 3 ảnh").waitFor();
+    await width(640);
+    await b.page.waitForTimeout(400);
+    const newest = await sharp().getAttribute("src");
+    await b.page.evaluate(() => window.releasePhotoWorker());
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 2);
+    assert.equal(await b.page.evaluate(([selector, src]) => [...document.querySelectorAll(selector)].some((img) => img.src === src), [`${frame} img`, newest]), true,
+      "the second photo finishing does not replace the third");
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length === 3, null, { timeout: 15000 });
+    await width(1600);
+    // Máy ảnh xoay dọc (EXIF 6): ảnh xem nhanh cũng đứng thẳng.
+    await b.page.evaluate(() => window.startFujiPhoto("DSCF0004.JPG", { orientation: 6 }));
+    await width(427);
+    // Tệp bỏ dở (rút cáp): ảnh hiện tạm tự mất, không tính là đã chụp.
+    await b.page.evaluate(() => window.removeCameraFile("DSCF0004.JPG"));
+    await b.page.getByText(ptb ? "Đã chụp 3/4 tấm" : "Đã chụp 3 ảnh").waitFor({ timeout: 8000 });
+    assert.equal(await savedPhotos(b.page), 3);
+    assert.equal(await b.page.evaluate(() => window.blanks), 0, "never an empty box between two images");
+    assert.deepEqual(b.errors, []);
+  } finally { await b.close(); }
+});
+
+test("the last photo of a PTB package shows before the booth moves on, and an extra press is not shown", async () => {
+  const b = await booth(fakeCamera, { webcam: false, room: { _id: "room", kind: "photobooth", flip: "device" }, query: "?canon-folder=1",
+    viewport: { width: 1080, height: 1920 }, extra: { shots: 2, source: "counter", printSize: "full" } });
+  try {
+    await b.page.locator(".shoot-screen.phase-shoot").waitFor();
+    await b.page.waitForTimeout(800);
+    await b.page.evaluate(() => window.holdPhotoWorker());
+    await b.page.evaluate(async () => {
+      for (const file of ["DSCF0001.JPG", "DSCF0002.JPG", "DSCF0003.JPG"]) { await window.startFujiPhoto(file); await window.finishFujiPhoto(file); }
+    });
+    await b.page.getByText("Đã chụp 2/2 tấm").waitFor();
+    await b.page.waitForTimeout(800);
+    assert.equal(await b.page.locator(".shoot-thumbs li").count(), 2, "the third press is beyond the package");
+    await b.page.evaluate(() => window.releasePhotoWorker());
+    await b.page.locator(".shoot-screen").waitFor({ state: "detached", timeout: 20000 });
+    assert.equal(await savedPhotos(b.page), 2);
+    assert.deepEqual(b.errors, []);
+  } finally { await b.close(); }
 });

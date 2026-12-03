@@ -216,7 +216,7 @@ phiên bản và phần mềm Fujifilm đang cài, nên cần thử trên đúng
    [X Acquire chính hãng](https://www.fujifilm-x.com/global/support/download/software/x-acquire/).
    Không chạy gPhoto2/darktable cùng lúc với X Acquire; không đổi driver USB của Fujifilm bằng
    Zadig khi dùng ứng dụng chính hãng.
-2. Trên máy ảnh, chọn **IMAGE QUALITY: FINE** hoặc **FINE + RAW**; X-S20 chọn thêm
+2. Trên máy ảnh, chọn **IMAGE QUALITY: FINE** (ảnh về nhanh nhất) hoặc **FINE + RAW**; X-S20 chọn thêm
    **SELECT JPEG/HEIF: JPEG**. Chọn **Single shooting**, tắt
    self-timer; đặt **POWER MANAGEMENT → AUTO POWER OFF: OFF**. X-T3/X-S10: chọn **SET UP →
    CONNECTION SETTING → CONNECTION MODE → USB TETHER SHOOTING AUTO**. X-S20: chọn
@@ -244,6 +244,33 @@ phiên bản và phần mềm Fujifilm đang cài, nên cần thử trên đúng
    để lần đăng nhập sau tự đọc được thư mục. Chọn thẻ HDMI (thường tên **USB Video**) làm hình
    xem trước. Bấm **Thử nhận ảnh từ máy ảnh**, rồi bấm dây; chỉ đón khách khi JPEG thử hiện
    trong kiosk.
+
+### Ảnh hiện lên nhanh sau khi bấm chụp
+
+Cả phòng Photobooth và Selfbooth làm theo cùng thứ tự để khách thấy ảnh sớm nhất:
+
+1. Chrome từ bản 133 báo ngay khi thư mục ảnh có tệp mới (`FileSystemObserver`, `watch-camera-folder.js`); vẫn quét lại
+   mỗi 300 ms để dự phòng.
+2. **Ảnh xem nhanh có sẵn trong tệp** (`embedded-preview.js`): máy Fujifilm nhúng một ảnh nhỏ ở ~130 KB đầu tệp (X-S10
+   640 × 480, X-T3 320 × 240). Kiosk cắt dải đen, xoay, lật gương rồi hiện ngay, kể cả khi tệp còn đang ghi. Ảnh hơi mờ
+   chừng nửa giây rồi tự nét. Máy ảnh không có ảnh này thì hiện thẳng ảnh gốc.
+3. Tệp trên 200 KB có dấu kết thúc JPEG (FF D9, `jpeg-end.js`) là nhận luôn, không đợi tệp đứng yên. Chưa có dấu này là
+   tệp đang ghi dở: đợi đứng yên 1,5 giây mới thử, để khách không thấy thông báo lỗi ảnh hỏng.
+4. Ảnh xem nhanh lên màn xong mới đọc ảnh gốc, thu nhỏ còn 1600 px, hiện bản nét và lưu vào máy (chỉ giải mã 26 MP một
+   lần). Ảnh chỉ tính là đã chụp sau khi lưu xong (`arrivals.js` là danh sách ảnh đang về).
+5. Mã ảnh tính theo phần cuối của ảnh, nên phần mềm máy ảnh đổi giờ hoặc đổi tên tệp thì ảnh không bị nhận hai lần.
+
+Đo bằng ảnh mẫu thật của X-S10 và X-T3 (10–17 MB), thư mục Windows thật, Chrome bị giới hạn còn 4 lõi tiết kiệm điện để
+giống mini PC; thời gian tính từ lúc tệp ghi xong tới lúc thấy ảnh (trung vị):
+
+| Màn | Bản trước | Bây giờ, tệp ghi một lần | Bây giờ, tệp ghi dần trong ~0,4 giây |
+| --- | --- | --- | --- |
+| Selfbooth | 0,95 giây | 0,07 giây | thấy ảnh 0,3 giây trước khi tệp ghi xong |
+| PTB màn dọc | 1,4 giây | 0,15 giây | 0,27 giây trước khi tệp ghi xong |
+| PTB màn ngang | 1,7 giây | 0,22 giây | 0,19 giây trước khi tệp ghi xong |
+
+Chưa đo với X Acquire và mini PC ở tiệm. Phần còn lại là máy ảnh xử lý và truyền USB, phần mềm không rút ngắn được: chọn
+**FINE** (không kèm RAW), cắm cáp USB 3 vào cổng USB 3, và giữ Chrome ở bản mới.
 
 ### Mỗi sáng
 

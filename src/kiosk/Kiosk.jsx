@@ -27,7 +27,10 @@ import {
   isJpeg,
   listCameraFiles,
 } from "./folder.js";
-import { cameraPhotoId, prepareCameraPhoto } from "./photo.js";
+import { cameraPhotoIds, prepareCameraPhoto } from "./photo.js";
+import { addQuick, addSharp, dropArrival, painted, settleArrivals } from "./arrivals.js";
+import { quickPreview } from "./embedded-preview.js";
+import { warmImageWorker } from "../image-processing.js";
 import { cameraProfile } from "./camera-profile.js";
 import { storageLink } from "../media-delivery.js";
 import { saveOriginal, savePhoto, savePreview, saveVideo } from "./direct-upload.js";
@@ -121,6 +124,8 @@ export function Kiosk() {
     [cameraIssue, setCameraIssue] = useState(null),
     [cameraOpening, setCameraOpening] = useState(false),
     [flash, setFlash] = useState(0),
+    // Ảnh đang về từ máy ảnh (arrivals.js): hiện ảnh xem nhanh nhúng trong tệp, rồi ảnh nét; việc lưu vào máy chạy phía sau.
+    [arrivals, setArrivals] = useState([]),
     [done, setDone] = useState(null),
     [left, setLeft] = useState(0),
     [remaining, setRemaining] = useState(0),
@@ -281,6 +286,19 @@ export function Kiosk() {
     pendingRef.current = rows;
     setPending(rows);
   };
+  // peeked: ảnh đã hiện một lần trong lượt này (không nháy trắng lần hai cho cùng một ảnh).
+  const arrivalsRef = useRef([]),
+    peeked = useRef(new Set()),
+    peekJobs = useRef(new Map());
+  const trackArrivals = (change) => {
+    arrivalsRef.current = change(arrivalsRef.current);
+    setArrivals(arrivalsRef.current);
+  };
+  const clearArrivals = () => {
+    peeked.current = new Set();
+    peekJobs.current = new Map();
+    trackArrivals(() => []);
+  };
   const trackReading = (change) => {
     readingRef.current += change;
     setReading(readingRef.current);
@@ -367,6 +385,9 @@ export function Kiosk() {
   }
   // Máy chụp mở cả ngày: giữ màn hình luôn sáng.
   useWakeLock();
+  // Đã mở lượt: khởi động sẵn worker thu nhỏ ảnh cho tấm đầu tiên.
+  const captureOpen = ["ready", "shoot"].includes(phase);
+  useEffect(() => { if (captureOpen) warmImageWorker(); }, [captureOpen]);
   // PTB keeps live view on the kiosk. Selfbooth uses a separate HDMI monitor
   // and shows the latest JPEG here; webcam testing still needs a video element.
   const showLive = !manualCapture || webcamTest;
@@ -539,6 +560,7 @@ export function Kiosk() {
     shown.current = {};
     transition(() => {
       setSession(null);
+      clearArrivals();
       setStep("start");
       setCode("");
       setError("");
@@ -550,6 +572,7 @@ export function Kiosk() {
   function openSession(opened) {
     applyFlip(opened.flip);
     localShots.current = new Map();
+    clearArrivals();
     recorder.current = createClipRecorder();
     setVideo(null);
     setPrint(null);
@@ -1148,6 +1171,7 @@ export function Kiosk() {
     transition(() => {
       setDone(null);
       setSession(null);
+      clearArrivals();
       setCode("");
       setStep("start");
       setError("");
@@ -1266,18 +1290,69 @@ export function Kiosk() {
     );
     return () => { live = false; };
   }, [session?.accessToken]);
-  // Nhận một ảnh: kiểm tra trùng trước khi đọc tệp (đọc lại thư mục không đọc lại ảnh đã nhận).
-  async function importCameraPhoto(file, path) {
+  const quotaOf = (s) => (s.booking.source === "selfbooth" || isSelfbooth(s.booking) ? Infinity : Number(s.booking.shots) || Infinity);
+  // Hiện ngay ảnh xem nhanh nhúng trong tệp, kể cả khi tệp chưa ghi xong. false: phần đầu tệp chưa đủ, xem lại sau.
+  function peekCameraPhoto(file, path) {
+    const job = showQuickPreview(file);
+    peekJobs.current.set(path, job.catch(() => false));
+    return job;
+  }
+  async function showQuickPreview(file) {
     const s = current.current;
     if (!s || phaseOf(s) !== "shoot") return true;
-    const id = await cameraPhotoId(file, path);
-    if (localShots.current.has(id) || (s.captureOrder || []).includes(id) ||
-      s.booking.photos.some((p) => p.clientKey === id)) return true;
-    const quota = s.booking.source === "selfbooth" || isSelfbooth(s.booking) ? Infinity : Number(s.booking.shots) || Infinity;
-    if (shotsOf(s).length + readingRef.current >= quota) return true;
+    const found = await quickPreview(file, mirrorRef.current);
+    if (found === undefined) return false;
+    const live = current.current;
+    if (!found || !alive.current || !sameKioskSession(s, live) || phaseOf(live) !== "shoot" || peeked.current.has(found.key)) return true;
+    const saved = new Set(live.captureOrder || []);
+    if (shotsOf(live).length + arrivalsRef.current.filter((a) => !saved.has(a.id)).length >= quotaOf(live)) return true;
+    peeked.current.add(found.key);
+    trackArrivals((list) => addQuick(list, { token: s.accessToken, key: found.key, quick: found.image }));
+    setFlash((n) => n + 1);
+    await painted();
+    return true;
+  }
+  // Không còn tệp nào đang về: bỏ ảnh hiện tạm mà tệp của nó không bao giờ về đủ.
+  useEffect(() => {
+    if (!arrivals.length || reading || detecting) return;
+    const timer = setTimeout(() => trackArrivals((list) =>
+      settleArrivals(list, new Set(current.current?.captureOrder || []), false)), 3000);
+    return () => clearTimeout(timer);
+  }, [arrivals, reading, detecting]);
+  // Nhận một ảnh: kiểm tra trùng trước khi đọc tệp (đọc lại thư mục không đọc lại ảnh đã nhận).
+  // early: tệp vừa có dấu kết thúc JPEG, phần mềm máy ảnh có thể còn đổi giờ tệp — đọc hỏng thì im lặng, máy tự
+  // nhận lại theo cách thường (watch-camera-folder.js).
+  async function importCameraPhoto(file, path, { early = false } = {}) {
+    const s = current.current;
+    if (!s || phaseOf(s) !== "shoot") return true;
+    const ids = await cameraPhotoIds(file, path), [id] = ids;
+    if (ids.some((known) => localShots.current.has(known) || (s.captureOrder || []).includes(known) ||
+      s.booking.photos.some((p) => p.clientKey === known))) return true;
+    if (shotsOf(s).length + readingRef.current >= quotaOf(s)) return true;
     trackReading(1);
+    let onScreen = false;
     try {
-      const { image, preview, mirrored } = await prepareCameraPhoto(file, path, () => mirrorRef.current);
+      // Ảnh xem nhanh lên màn trước, rồi mới tới việc nặng (đọc 15 MB, giải mã 26 MP) — chạy cùng lúc thì ảnh gốc giành
+      // CPU và khách lại phải chờ nó.
+      if (peekJobs.current.has(path)) {
+        await Promise.race([peekJobs.current.get(path), new Promise((resolve) => setTimeout(resolve, 250))]);
+        peekJobs.current.delete(path);
+      }
+      // Hiện ảnh nét; chỉ tính là đã chụp sau khi lưu xong vào máy (bên dưới).
+      let shotKey = id;
+      const show = (photo) => {
+        if (!alive.current || !sameKioskSession(s, current.current)) return;
+        onScreen = true;
+        trackArrivals((list) => addSharp(list, { token: s.accessToken, key: shotKey, id, ...photo }));
+        if (!peeked.current.has(shotKey)) setFlash((n) => n + 1);
+        peeked.current.add(shotKey);
+      };
+      const { image, preview, mirrored } = await prepareCameraPhoto(file, () => mirrorRef.current, ({ key, ...photo }) => {
+        shotKey = key || id;
+        // Ảnh xem nhanh đã ở trên màn: khỏi giải mã ảnh 26 MP hai lần, đợi bản 1600 px. Chưa có gì: hiện thẳng ảnh gốc.
+        if (!arrivalsRef.current.some((a) => a.key === shotKey)) show(photo);
+      });
+      if (!onScreen) show({ image: preview, mirrored: false });
       const row = { id, token: s.accessToken, image, preview, mirrored };
       await savePending(row);
       if (alive.current && sameKioskSession(s, current.current)) {
@@ -1286,13 +1361,14 @@ export function Kiosk() {
         if (!live.captureOrder?.includes(id))
           update({ ...live, captureOrder: [...(live.captureOrder || []), id] });
         trackPending((list) => (list.some((p) => p.id === id) ? list : [...list, row]));
-        setFlash((n) => n + 1);
+        trackArrivals((list) => settleArrivals(list, new Set(current.current?.captureOrder || [])));
         recorder.current.cut();
         sync();
       }
       return true;
     } catch (e) {
-      if (alive.current && sameKioskSession(s, current.current))
+      if (onScreen) trackArrivals((list) => dropArrival(list, id));
+      if (!early && alive.current && sameKioskSession(s, current.current))
         notifyOnce("folder-photo", "error", `Không đọc được ảnh ${path} từ máy ảnh: ${e.message}`);
       return false;
     } finally {
@@ -1309,6 +1385,7 @@ export function Kiosk() {
       accessHint: folderAccessHint(cameraSetup.folder),
       booking: s.booking,
       onPhoto: importCameraPhoto,
+      onPeek: peekCameraPhoto,
       notifyOnce,
       onScanSuccess: () => delete shown.current.folder,
       onScan: (info, writing) => {
@@ -1396,6 +1473,7 @@ export function Kiosk() {
           taken={taken}
           quota={shotQuota}
           shots={shots}
+          arrivals={arrivals.filter((a) => a.token === session.accessToken)}
           flash={flash}
           receiving={reading + detecting > 0}
           ending={ending}

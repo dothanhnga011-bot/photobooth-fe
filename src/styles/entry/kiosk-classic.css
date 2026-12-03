@@ -360,10 +360,6 @@
     width: calc(100% - 14px);
     height: calc(100% - 14px);
     object-fit: contain;
-    animation: shoot-latest-in 0.4s ease-out both;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shoot-screen.is-classic .shoot-latest img { animation: none; }
   }
   .shoot-screen.is-classic:not(.is-portrait) .shoot-latest-empty {
     position: absolute;
