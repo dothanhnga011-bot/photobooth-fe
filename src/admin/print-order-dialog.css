@@ -20,6 +20,7 @@
 .admin-shell .order-print-total { display: grid; gap: 4px; padding: 14px; margin: 0; background: var(--stone, #f5f1ec); border-radius: 8px; }
 .admin-shell .order-print-total span { font-size: 14px; color: var(--muted); }
 .admin-shell .order-print-settings .soft-note { margin: 0; }
+.admin-shell .order-print-connection { display: grid; justify-items: start; gap: 8px; }
 .admin-shell .order-print-loading { padding: 44px 12px; text-align: center; color: var(--muted); }
 .admin-shell .order-print-empty { display: grid; justify-items: center; padding: 32px 12px; gap: 12px; text-align: center; color: var(--muted); }
 .admin-shell .order-print-empty h3, .admin-shell .order-print-empty p { margin: 0; }

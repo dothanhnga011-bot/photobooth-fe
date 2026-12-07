@@ -146,6 +146,22 @@ test("printing one purchased extra sheet from a legacy multi-sheet job sends onl
   assert.deepEqual(errors, []);
 });
 
+test("checking RX1 can recover from a disconnected agent without sending a print", async () => {
+  await mount();
+  const healthUrl = "http://127.0.0.1:8789/health";
+  const disconnect = (route) => route.abort("connectionrefused");
+  await page.route(healthUrl, disconnect);
+  const check = page.getByRole("button", { name: "Kiểm tra kết nối RX1" });
+  await check.click();
+  await page.getByText(/Chưa kết nối được chương trình in RX1/).waitFor();
+  await page.unroute(healthUrl, disconnect);
+  await check.click();
+  await page.getByText("Đã kết nối chương trình in RX1 trên máy này.", { exact: true }).waitFor();
+  assert.deepEqual(local.map(entry => entry.path), ["/health"]);
+  assert.equal(requests.some(entry => entry.path.endsWith("/reprint")), false);
+  assert.deepEqual(errors, []);
+});
+
 test("reprint archives after one local send, and a lost archive response does not print again", async () => {
   await mount({ archiveError: true });
   await page.getByLabel("Số bộ in lại").selectOption("2");

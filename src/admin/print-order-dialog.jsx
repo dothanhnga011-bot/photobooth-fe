@@ -88,6 +88,15 @@ export function PrintOrderDialog({ booking, initialCopies, onClose, onExtra, onP
   function choose(id) {
     setSelected(id); setPage(0); setCopies(1); setError(""); imageCache.current = null;
   }
+  async function testPrinter() {
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setError("");
+    try {
+      await checkDirectPrinter();
+      toast.success("Đã kết nối chương trình in RX1 trên máy này.");
+    } catch (cause) { setError(cause.message); }
+    finally { inFlight.current = false; setBusy(false); }
+  }
   async function reprint() {
     if (!job || inFlight.current || !canOperate || copies > maximum) return;
     inFlight.current = true; setBusy(true); setError("");
@@ -183,7 +192,10 @@ export function PrintOrderDialog({ booking, initialCopies, onClose, onExtra, onP
             <p className="order-print-total"><b>{perCopy * copies} {selfbooth ? selfboothUnit(printSize) : "tờ 10 × 15 cm"}</b>
               {printSize === "strip" && <span>Máy cắt thành {perCopy * copies * 2} dải nhỏ.</span>}</p>
             {selfbooth && <p className="soft-note">Bấm In mở cửa sổ in: chọn máy DNP DS820 ở quầy, giấy 8 × 12 inch, lề Không có.</p>}
-            {!selfbooth && <p className="soft-note">In trên PC đang cắm RX1 và chạy chương trình in. Màu, độ nét và cắt giấy theo bộ in RX1 của máy đó.</p>}
+            {!selfbooth && <div className="order-print-connection">
+              <p className="soft-note">Mở web trên PC đang cắm RX1 và chạy chương trình in.</p>
+              <Button className="outline small" disabled={busy} onClick={testPrinter}>Kiểm tra kết nối RX1</Button>
+            </div>}
             {!maximum && <p className="soft-note">File vượt 20 tờ. Tải các tờ để chia lượt in.</p>}
           </div>
         </div>

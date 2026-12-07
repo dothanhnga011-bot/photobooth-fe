@@ -1165,7 +1165,13 @@ function Write-LocalResponse($response, [int]$status, $body) {
   $response.StatusCode = $status
   $response.ContentType = 'application/json; charset=utf-8'
   $response.ContentLength64 = $bytes.Length
-  try { $response.OutputStream.Write($bytes, 0, $bytes.Length) } finally { $response.Close() }
+  try {
+    try { $response.OutputStream.Write($bytes, 0, $bytes.Length) } finally { $response.Close() }
+  } catch [Net.HttpListenerException], [IO.IOException], [ObjectDisposedException] {
+    # The browser may close a timed-out request while the agent is printing another job.
+    # Losing this reply should not stop the listener or cause the job to be sent again.
+    Write-Log "Local printer reply closed: $($_.Exception.Message)"
+  }
 }
 
 function Receive-LocalPrint {

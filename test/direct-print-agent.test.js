@@ -31,6 +31,17 @@ Add-Type -AssemblyName System.Drawing
 $bitmap=New-Object Drawing.Bitmap(1200,1800)
 try {$bitmap.Save(($Output+'.png'),[Drawing.Imaging.ImageFormat]::Png)} finally {$bitmap.Dispose()}
 function Write-Log($text){Write-Host $text}
+Add-Type -TypeDefinition @'
+public class ClosedClientStream {
+  public void Write(byte[] buffer, int offset, int count) {
+    throw new System.IO.IOException("Client disconnected");
+  }
+}
+'@
+$closedReply = [PSCustomObject]@{ StatusCode=0; ContentType=''; ContentLength64=0; OutputStream=(New-Object ClosedClientStream); Closed=$false }
+$closedReply | Add-Member ScriptMethod Close { $this.Closed = $true }
+Write-LocalResponse $closedReply 200 @{ ok = $true }
+if (-not $closedReply.Closed) { throw 'A disconnected reply was not closed' }
 function Get-OfflineQueue {return $null}
 function Invoke-Api {throw 'Network access during local printing is forbidden in this test'}
 function Invoke-RestMethod {throw 'Network access during local printing is forbidden in this test'}
