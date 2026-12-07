@@ -69,6 +69,12 @@ const fixture = `
     // OPFS is already granted; it is only the fixture's source of camera JPEGs.
     Object.defineProperty(FileSystemHandle.prototype, 'queryPermission', { configurable: true, value: async () => 'granted' });
   }
+  if (new URLSearchParams(location.search).has('folder-prompt')) {
+    // Trang vừa tải lại giữa lượt, quyền đọc thư mục chưa được nhớ: trình duyệt phải hỏi lại.
+    let granted = false;
+    Object.defineProperty(FileSystemHandle.prototype, 'queryPermission', { configurable: true, value: async () => granted ? 'granted' : 'prompt' });
+    Object.defineProperty(FileSystemHandle.prototype, 'requestPermission', { configurable: true, value: async () => { granted = true; return 'granted'; } });
+  }
   // ?frames=1: hai khung có ảnh xem nhanh trên máy chủ (để kiểm tra khung được tải sẵn lúc đang chụp).
   const frame = (id) => ({ _id: id, name: 'Khung ' + id, printSize: 'full', active: true,
     image: '/api/frames/' + id + '/image?v=1', thumb: '/api/frames/' + id + '/image?v=1&size=thumb',
@@ -164,7 +170,7 @@ async function liveReady(page) {
 // Ảnh PNG 2 × 3 px làm ảnh khung mẫu.
 const FRAME_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAEUlEQVR4nGP4ULHgPwgzYDAA9FMSKzMCTzsAAAAASUVORK5CYII=", "base64");
 
-async function booth(launched, { webcam, room = { _id: "room", flip: "device" }, extra = {}, lowPower = false, rotation = 0, viewport = { width: 1366, height: 768 }, query = "" }) {
+async function booth(launched, { webcam, room = { _id: "room", flip: "device" }, extra = {}, lowPower = false, rotation = 0, viewport = { width: 1366, height: 768 }, query = "", waiting = false }) {
   const context = await launched.newContext({ viewport });
   if (launched === fakeCamera) await context.grantPermissions(["camera"]);
   const page = await context.newPage();
@@ -181,16 +187,25 @@ async function booth(launched, { webcam, room = { _id: "room", flip: "device" },
     captureStartedAt: new Date().toISOString(),
     captureEndsAt: new Date(Date.now() + (extra.captureDuration ?? 10) * 60000).toISOString(),
   };
+  // waiting: mã vừa nhận, màn chụp chờ khách bấm "Bắt đầu chụp"; máy chủ bắt đầu tính giờ ở /kiosk/start (hết 3‑2‑1).
+  let current = booking;
+  if (waiting) {
+    const { captureStartedAt, captureEndsAt, ...opened } = booking;
+    current = opened;
+  }
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.startsWith("/api/frames/")) return route.fulfill({ body: FRAME_PNG, contentType: "image/png" });
+    if (path.endsWith("/kiosk/start") && !current.captureStartedAt)
+      current = { ...current, captureStartedAt: new Date().toISOString(),
+        captureEndsAt: new Date(Date.now() + current.captureDuration * 60000).toISOString() };
     // /kiosk/finish trả về chính lượt chụp (không bọc trong { booking }) như máy chủ thật.
     await route.fulfill({ json: path.endsWith("/kiosk/ping") ? { room }
       : path.endsWith("/health") ? { ok: true }
-      : path.endsWith("/kiosk/photo") ? booking
-      : path.endsWith("/kiosk/finish") ? { ...booking, status: "completed" } : { booking } });
+      : path.endsWith("/kiosk/photo") ? current
+      : path.endsWith("/kiosk/finish") ? { ...current, status: "completed" } : { booking: current } });
   });
-  await page.addInitScript(({ booking, webcam, lowPower, rotation }) => {
+  await page.addInitScript(({ booking, webcam, lowPower, rotation, waiting }) => {
     window.__cameraRequests = [];
     const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = constraints => {
@@ -213,9 +228,10 @@ async function booth(launched, { webcam, room = { _id: "room", flip: "device" },
     localStorage.setItem("kiosk-low-power", lowPower ? "1" : "0");
     localStorage.setItem('kiosk-live-rotation:fixture-device', String(rotation));
     sessionStorage.setItem("photo-capture-fixture-device", JSON.stringify({
-      captureToken: "fixture-capture", accessToken: "fixture-album", booking, phase: "shoot", mode: "remote",
+      captureToken: "fixture-capture", accessToken: "fixture-album", booking, mode: "remote",
+      ...(waiting ? { phase: "ready", waitingStart: true } : { phase: "shoot" }),
     }));
-  }, { booking, webcam, lowPower, rotation });
+  }, { booking: current, webcam, lowPower, rotation, waiting });
   await page.goto(base + (room.kind === 'selfbooth' ? '?canon-folder=1' : query));
   return { page, errors, videos, frameImages, close: () => context.close() };
 }
@@ -750,6 +766,61 @@ test("the last photo of a PTB package shows before the booth moves on, and an ex
     await b.page.evaluate(() => window.releasePhotoWorker());
     await b.page.locator(".shoot-screen").waitFor({ state: "detached", timeout: 20000 });
     assert.equal(await savedPhotos(b.page), 2);
+    assert.deepEqual(b.errors, []);
+  } finally { await b.close(); }
+});
+
+// Đã lưu vào máy chụp (bộ đếm "Đã chụp" hiện ngay khi ảnh lên màn, trước khi lưu xong).
+const waitSaved = (page, count) => page.waitForFunction((count) =>
+  (JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).captureOrder?.length || 0) === count, count, { timeout: 15000 });
+
+// 07/12 PTB: "Thử nhận ảnh" ở ngoài nhận ảnh nhưng vào màn chụp không nhận tấm nào. Ba đường từng làm màn chụp lặng lẽ
+// bỏ ảnh bấm dây mà nút thử không gặp.
+test("PTB: a cable press during the 3-2-1 after Bắt đầu chụp is kept, and the next presses arrive", async () => {
+  const b = await booth(fakeCamera, { webcam: false, waiting: true, query: "?canon-folder=1",
+    viewport: { width: 1080, height: 1920 }, extra: { shots: 4, source: "counter", printSize: "full" } });
+  try {
+    // Ảnh nhân viên vừa thử trước khi khách vào.
+    await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0011.JPG"));
+    await b.page.waitForTimeout(2500);
+    await b.page.getByRole("button", { name: "Bắt đầu chụp" }).click();
+    await b.page.waitForTimeout(300);
+    await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0012.JPG"));
+    await b.page.locator(".shoot-screen.phase-shoot").waitFor();
+    await b.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("photo-capture-fixture-device")).booking.captureStartedAt);
+    await b.page.getByText("Đã chụp 1/4 tấm").waitFor({ timeout: 15000 });
+    await b.page.evaluate(async () => { await window.startFujiPhoto("DSCF0013.JPG"); await window.finishFujiPhoto("DSCF0013.JPG"); });
+    await b.page.getByText("Đã chụp 2/4 tấm").waitFor({ timeout: 15000 });
+    await waitSaved(b.page, 2);
+    await b.page.waitForTimeout(800);
+    assert.equal(await savedPhotos(b.page), 2, "the staff's earlier test shot is not the guest's");
+    assert.deepEqual(b.errors, []);
+  } finally { await b.close(); }
+});
+
+test("PTB: webcam test mode left on still receives the cable photos from the camera folder", async () => {
+  const b = await booth(fakeCamera, { webcam: true, query: "?canon-folder=1", extra: { shots: 4, source: "counter", printSize: "full" } });
+  try {
+    await b.page.locator(".shoot-webcam-badge").waitFor();
+    await b.page.waitForTimeout(800);
+    await b.page.evaluate(async () => { await window.startFujiPhoto("DSCF0021.JPG"); await window.finishFujiPhoto("DSCF0021.JPG"); });
+    await b.page.getByText("Đã chụp 1/4 tấm").waitFor({ timeout: 15000 });
+    await waitSaved(b.page, 1);
+    assert.deepEqual(b.errors, []);
+  } finally { await b.close(); }
+});
+
+test("PTB: when the folder can no longer be read mid-session, the shoot screen asks staff to allow it again", async () => {
+  const b = await booth(fakeCamera, { webcam: false, query: "?canon-folder=1&folder-prompt=1", extra: { shots: 4, source: "counter", printSize: "full" } });
+  try {
+    const notice = b.page.locator(".shoot-folder-lost");
+    await notice.getByText("Máy chụp chưa đọc được thư mục ảnh").waitFor();
+    await notice.getByRole("button", { name: "Cho phép đọc thư mục ảnh" }).click();
+    await notice.waitFor({ state: "detached" });
+    await b.page.waitForTimeout(800);
+    await b.page.evaluate(() => window.deliverCameraPhoto("DSCF0031.JPG"));
+    await b.page.getByText("Đã chụp 1/4 tấm").waitFor({ timeout: 15000 });
+    await waitSaved(b.page, 1);
     assert.deepEqual(b.errors, []);
   } finally { await b.close(); }
 });

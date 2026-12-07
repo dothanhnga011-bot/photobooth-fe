@@ -58,6 +58,7 @@ export function KioskSettings({
         {(!folder || folderAccess !== "granted") && (
           <em className="kiosk-settings-warn">Chưa chọn thư mục ảnh</em>
         )}
+        {webcamTest && <em className="kiosk-settings-warn">Đang thử bằng webcam</em>}
         <ChevronDown
           size={18}
           className="kiosk-settings-chevron"
@@ -193,7 +194,7 @@ export function KioskSettings({
         <label className="checkbox">
           <input type="checkbox" checked={webcamTest} onChange={(e) => setWebcamTest(e.target.checked)} />
           Thử máy bằng webcam máy tính (khi không có máy ảnh): webcam làm hình trực tiếp, bấm phím Space
-          trên bàn phím để chụp, không cần thư mục ảnh. Tắt trước khi đón khách.
+          trên bàn phím để chụp, không cần thư mục ảnh (đã chọn thư mục thì ảnh bấm dây vẫn nhận). Tắt trước khi đón khách.
         </label>
         <label className="checkbox">
           <input type="checkbox" checked={lowPower} onChange={(e) => setLowPower(e.target.checked)} />

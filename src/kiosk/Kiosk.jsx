@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, getApiUrl } from "../api";
 import { isTransient, onNetworkRecovery } from "../network.js";
 import { mergeUploadedPhotos } from "../album/upload-photos.js";
-import { ErrorBox, useStudio, useToast } from "../studio";
+import { Button, ErrorBox, useStudio, useToast } from "../studio";
 import {
   savePending,
   readPending,
@@ -591,7 +591,9 @@ export function Kiosk() {
   function beginShooting() {
     const s = current.current;
     if (!s?.waitingStart || phaseOf(s) !== "ready") return;
-    patch({ waitingStart: false, readyEndsAt: manualCapture ? undefined : Date.now() + READY_SECONDS * 1000 });
+    // beganAt: ảnh khách bấm dây trong lúc đếm 3‑2‑1 (trước khi máy chủ tính giờ) vẫn thuộc lượt này.
+    patch({ waitingStart: false, beganAt: Date.now(),
+      readyEndsAt: manualCapture ? undefined : Date.now() + READY_SECONDS * 1000 });
   }
   // Both rooms use the physical shutter cable and full-size JPEGs from transfer software.
   const needsFolder = () => !webcamRef.current;
@@ -1376,14 +1378,17 @@ export function Kiosk() {
     }
   }
   // Watch camera JPEGs for both Fujifilm and Canon rooms. HDMI is preview only.
+  // Cả khi đang thử bằng webcam: quên tắt ô thử webcam trước khi đón khách thì ảnh bấm dây vẫn vào (07/12 PTB:
+  // "Thử nhận ảnh" ở ngoài nhận ảnh mà vào màn chụp không nhận tấm nào).
   useEffect(() => {
     const s = session;
-    if (webcamTest || done || phase !== "shoot" || !folder || folderAccess !== "granted" || !s?.booking.captureStartedAt)
+    if (done || phase !== "shoot" || !folder || folderAccess !== "granted" || !s?.booking.captureStartedAt)
       return;
     const stopWatching = watchCameraFolder({
       folder,
       accessHint: folderAccessHint(cameraSetup.folder),
       booking: s.booking,
+      startedAt: s.beganAt,
       onPhoto: importCameraPhoto,
       onPeek: peekCameraPhoto,
       notifyOnce,
@@ -1405,7 +1410,7 @@ export function Kiosk() {
       scanRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- theo dõi thư mục ảnh theo lượt chụp; importCameraPhoto / notifyOnce tạo mới mỗi lần vẽ
-  }, [webcamTest, done, phase, folder, folderAccess, cameraSetup.folder, session?.accessToken, session?.booking.captureStartedAt]);
+  }, [done, phase, folder, folderAccess, cameraSetup.folder, session?.accessToken, session?.booking.captureStartedAt]);
   // Đủ số tấm của gói: sang chọn ảnh.
   useEffect(() => {
     if (phase !== "shoot" || !shotQuota || done || reading || detecting) return;
@@ -1490,6 +1495,19 @@ export function Kiosk() {
         {error && !(error === CAMERA_ERROR && !ready) && (
           <div className="shoot-error">
             <ErrorBox error={error} />
+          </div>
+        )}
+        {/* Trình duyệt mất quyền đọc thư mục ảnh giữa lượt (vd. tải lại trang): ảnh bấm dây không vào được — báo
+            ngay trên màn chụp, nhân viên bấm cho phép lại tại chỗ (trình duyệt chỉ hỏi quyền sau một lần bấm). */}
+        {!webcamTest && ["ready", "shoot"].includes(phase) && !(folder && folderAccess === "granted") && (
+          <div className="shoot-folder-lost" role="alert">
+            <p>
+              <b>Máy chụp chưa đọc được thư mục ảnh</b> — ảnh bấm dây chưa vào được.
+              {folder ? " Nhân viên bấm nút dưới rồi chọn “Cho phép”." : " Nhân viên chọn lại thư mục ảnh của máy ảnh."}
+            </p>
+            <Button type="button" className="small" onClick={folder ? grantFolder : pickFolder} disabled={!folder && !canPickFolder}>
+              {folder ? "Cho phép đọc thư mục ảnh" : "Chọn thư mục ảnh"}
+            </Button>
           </div>
         )}
       </>

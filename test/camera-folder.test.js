@@ -154,3 +154,26 @@ test("a crowded folder re-reads earlier guests' photos every 10 seconds; this se
   assert.deepEqual(state.attempts, ["new.jpg", "old-0.jpg"]);
   assert.ok(state.reads.get("old-1.jpg") <= 3, `old files re-read ${state.reads.get("old-1.jpg")} times`);
 });
+
+// 07/12 PTB: máy chủ chỉ tính giờ sau 3‑2‑1, nhưng khách đã bấm "Bắt đầu chụp" và có thể bấm dây ngay lúc đếm.
+test("a cable press during the 3-2-1 countdown belongs to the session; the staff's earlier test shot does not", async (t) => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now });
+  const files = new Map([
+    ["staff-test.jpg", { size: 100, lastModified: now - 9000 }],
+    ["countdown.jpg", { size: 100, lastModified: now - 3500 }],
+  ]);
+  const attempts = [];
+  const folder = { name: "fixture", async *entries() {
+    for (const [name, file] of files) yield [name, { kind: "file", getFile: async () => ({ ...file }) }];
+  } };
+  const stop = watchCameraFolder({ folder, startedAt: now - 5000,
+    booking: { captureStartedAt: new Date(now), captureEndsAt: new Date(now + 600000) },
+    onPhoto: async (file, path) => { attempts.push(path); return true; },
+    notifyOnce: () => {}, onScanSuccess: () => {}, onScan: () => {},
+  });
+  t.after(stop);
+  await settle();
+  for (let scan = 0; scan < 4; scan++) { t.mock.timers.tick(300); await settle(); }
+  assert.deepEqual(attempts, ["countdown.jpg"]);
+});

@@ -29,6 +29,9 @@
     font-style: normal;
     font-weight: 700;
   }
+  .kiosk-settings-warn + .kiosk-settings-warn {
+    margin-left: 0;
+  }
   .kiosk-device-box {
     display: grid;
     gap: 8px;

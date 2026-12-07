@@ -513,6 +513,36 @@
     z-index: 30;
     max-width: min(560px, 70vw);
   }
+  /* Mất quyền đọc thư mục ảnh giữa lượt: báo nhân viên ngay trên màn chụp. Hiện sau 1,5 giây để lúc trang vừa tải
+     (đang đọc lại thư mục đã chọn) không nháy lên. */
+  .shoot-folder-lost {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    z-index: 31;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 16px;
+    width: max-content;
+    max-width: min(720px, calc(100vw - 32px));
+    padding: 14px 18px;
+    translate: -50% 0;
+    border-radius: 16px;
+    background: #fff4e5;
+    color: #5a2d12;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+    animation: shoot-folder-lost-in 0.2s 1.5s both;
+  }
+  .shoot-folder-lost p {
+    margin: 0;
+    line-height: 1.45;
+  }
+  @keyframes shoot-folder-lost-in {
+    from { opacity: 0; visibility: hidden; }
+    to { opacity: 1; visibility: visible; }
+  }
   .shoot-mode {
     position: absolute;
     inset: 0;

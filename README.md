@@ -245,6 +245,21 @@ phiên bản và phần mềm Fujifilm đang cài, nên cần thử trên đúng
    xem trước. Bấm **Thử nhận ảnh từ máy ảnh**, rồi bấm dây; chỉ đón khách khi JPEG thử hiện
    trong kiosk.
 
+### Nút thử nhận ảnh được mà màn chụp không nhận
+
+Nút **Thử nhận ảnh từ máy ảnh** chỉ chờ một tệp mới trong thư mục. Màn chụp còn xét thêm lượt chụp và quyền đọc thư mục.
+Từ 07/12 không còn trường hợp nào màn chụp bỏ ảnh bấm dây mà không báo:
+
+- Ảnh bấm dây lúc màn chụp còn hiện nút **Bắt đầu chụp** không tính, vì đồng hồ của lượt chưa chạy. Từ lúc khách bấm
+  **Bắt đầu chụp** thì nhận, kể cả lúc đang đếm 3‑2‑1.
+- Ô **Thử máy bằng webcam máy tính** không còn tắt việc đọc thư mục: quên tắt thì ảnh bấm dây vẫn vào. Khi ô này bật,
+  tiêu đề *Cài đặt máy chụp* hiện **Đang thử bằng webcam**.
+- Trang tải lại giữa lượt mà Chrome chưa nhớ quyền đọc thư mục: màn chụp hiện khung **Máy chụp chưa đọc được thư mục
+  ảnh** cùng nút cho phép lại. Chọn **Cho phép mỗi lần truy cập** để Chrome nhớ quyền.
+- Vẫn không nhận: xem `captureDiag` của mã vé đang chụp (tài liệu API, mục đơn hàng). Máy chụp báo 5 giây một lần các
+  trường `folder` (thư mục đang đọc), `jpegs` (số JPEG thấy), `fresh` / `imported` (ảnh mới / đã nhận), `access`,
+  `error`.
+
 ### Ảnh hiện lên nhanh sau khi bấm chụp
 
 Cả phòng Photobooth và Selfbooth làm theo cùng thứ tự để khách thấy ảnh sớm nhất:

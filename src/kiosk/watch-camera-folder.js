@@ -19,9 +19,12 @@ const UNFINISHED_MS = 1500;
 // Scan only this session; stop before replacing the session or folder.
 // Ảnh mới tới theo hai đường: trình duyệt báo ngay khi thư mục đổi (FileSystemObserver, Chrome 133+: vài ms) và
 // quét lại mỗi 300 ms như trước (trình duyệt cũ, hoặc khi lần báo bị lỡ).
+// startedAt: lúc khách bấm "Bắt đầu chụp" (giờ máy này). Máy chủ chỉ bắt đầu tính giờ sau 3‑2‑1, nhưng ảnh khách bấm
+// dây trong lúc đếm cũng là ảnh của lượt này.
 export function watchCameraFolder({
   folder,
   booking,
+  startedAt,
   onPhoto,
   onPeek,
   notifyOnce,
@@ -38,7 +41,7 @@ export function watchCameraFolder({
   // giờ máy chủ; giờ sửa tệp ảnh là giờ máy này — đổi về cùng một đồng hồ (mini PC chạy nhanh vài phút thì
   // trước đây ảnh những phút cuối bị bỏ).
   const since =
-    Math.min(Date.now(), toLocalTime(booking.captureStartedAt)) -
+    Math.min(Date.now(), toLocalTime(booking.captureStartedAt), startedAt ?? Infinity) -
     2000;
   const until = toLocalTime(booking.captureEndsAt) + 5000;
   const known = new Map();
