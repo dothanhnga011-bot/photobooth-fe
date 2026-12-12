@@ -171,7 +171,7 @@ function AlbumSession({ token }) {
                 <strong>#{booking.code}</strong>
               </span>
               <span className="studio-album-retention">
-                <PiClockBold aria-hidden="true" /> Lưu miễn phí 3 ngày
+                <PiClockBold aria-hidden="true" /> Lưu miễn phí 24h
               </span>
               <Button
                 className="outline small studio-album-refresh"
@@ -183,7 +183,7 @@ function AlbumSession({ token }) {
                 {refreshing ? "Đang làm mới…" : "Làm mới ảnh"}
               </Button>
             </div>
-            <p>Mỗi ảnh lưu 3 ngày kể từ lúc chụp, sau đó tự xoá. Tải về máy để giữ lâu hơn.</p>
+            <p>Mỗi ảnh lưu 24h kể từ lúc chụp, sau đó tự xoá. Tải về máy để giữ lâu hơn nha.</p>
             {expires && (
               <small>
                 Ảnh sắp xóa gần nhất: <strong>{expires}</strong>
@@ -223,7 +223,7 @@ function AlbumSession({ token }) {
             <div>
               <p>
                 {booking.mediaDeleted
-                  ? "Ảnh đã hết hạn lưu trữ (mỗi ảnh lưu 3 ngày kể từ lúc chụp)."
+                  ? "Ảnh đã hết hạn lưu trữ (mỗi ảnh lưu 24h kể từ lúc chụp)."
                   : booking.status === "cancelled"
                     ? "Vé đã được hủy. Vui lòng liên hệ lễ tân nếu cần hỗ trợ."
                     : booking.status === "checked_in"

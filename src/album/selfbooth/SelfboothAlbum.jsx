@@ -545,7 +545,7 @@ export function SelfboothAlbum({ token, booking, setBooking, reload }) {
         </div>
         <p className="studio-album-facts">
           <span><PiTicketBold aria-hidden="true" /> Vé <strong>#{booking.code}</strong></span>
-          <span>{expires ? <>Ảnh đầu tiên hết hạn lúc <strong>{expires}</strong></> : "Ảnh được lưu 3 ngày"}</span>
+          <span>{expires ? <>Ảnh đầu tiên hết hạn lúc <strong>{expires}</strong></> : "Ảnh được lưu 24h"}</span>
         </p>
         {pendingOriginals > 0 && (step === 1 || step === 2) && (
           <p className="studio-originals-note" role="status">

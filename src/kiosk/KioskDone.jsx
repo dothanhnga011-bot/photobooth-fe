@@ -43,7 +43,7 @@ export function KioskDone({ done, pending, left, nextGuest }) {
         <p className="done-print" role="status">
           <PiPrinterDuotone aria-hidden="true" />
           Thả tim ảnh ưng ý, làm đẹp, chọn khung rồi bấm In trên điện thoại — {"nhận ảnh 20 × 30 ở quầy"}
-          {" · "}Vé {done.code} · {done.photos} ảnh · lưu 3 ngày
+          {" · "}Vé {done.code} · {done.photos} ảnh · lưu 24h
         </p>
         {pending > 0 && <p className="done-sync">Đang tải {pending} ảnh gốc lên album — vui lòng giữ nguyên màn hình…</p>}
         <footer className="flow-foot">
@@ -94,7 +94,7 @@ export function KioskDone({ done, pending, left, nextGuest }) {
           : framed
             ? PRINT_TEXT[print] || PRINT_TEXT.sending
             : "Chưa có khung ảnh để in — nhờ nhân viên in giúp bạn."}
-        {" · "}Vé {done.code} · ảnh lưu 3 ngày
+        {" · "}Vé {done.code} · ảnh lưu 24h
       </p>
       {PRINT_WARN.has(print) && done.print?.message && (
         <p className="done-print is-warn" role="alert">{done.print.message}</p>
