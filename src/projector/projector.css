@@ -1,0 +1,115 @@
+/* Trang khách gửi ảnh (/gui-anh) và màn hình chiếu (/chieu/…). Chữ: Pacifico (tiêu đề) + Be Vietnam Pro, đều có đủ dấu tiếng Việt. */
+.pg-page {
+  position: fixed; inset: 0; overflow-y: auto; z-index: 50;
+  display: flex; justify-content: center; align-items: flex-start;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  font-family: "Be Vietnam Pro", system-ui, sans-serif; color: #4a1630;
+  /* Ảnh nền hồng phủ kín (thay tệp public/nen-hong.jpg bằng ảnh của tiệm); màu hồng dự phòng khi ảnh chưa tải. */
+  background: #f9c5d5 url("/nen-hong.jpg") center / cover no-repeat;
+  -webkit-text-size-adjust: 100%;
+}
+.pg-card {
+  width: min(100%, 460px); margin: auto 0; padding: 26px 20px 24px; text-align: center;
+  background: rgba(255, 255, 255, 0.82); border: 2px solid rgba(255, 255, 255, 0.9); border-radius: 28px;
+  box-shadow: 0 18px 50px rgba(160, 40, 90, 0.28); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  display: flex; flex-direction: column; align-items: stretch; gap: 14px;
+}
+.pg-kicker { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #a5285e; }
+.pg-title { margin: 0; font-family: "Pacifico", "Be Vietnam Pro", cursive; font-weight: 400; font-size: clamp(30px, 9vw, 40px); line-height: 1.35; color: #c2185b; }
+.pg-lead { margin: 0; font-size: 16px; line-height: 1.55; color: #5b2342; }
+.pg-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pg-button {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; padding: 14px 20px;
+  border: 0; border-radius: 999px; font: inherit; font-size: 18px; font-weight: 700; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, #d6336c, #ec6a97); box-shadow: 0 8px 20px rgba(214, 51, 108, 0.38);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.pg-button:active { transform: scale(0.98); }
+.pg-button:disabled { opacity: .6; box-shadow: none; cursor: default; }
+.pg-button:focus-visible, .pg-link:focus-visible, .pg-remove:focus-visible { outline: 3px solid #4a1630; outline-offset: 3px; }
+.pg-big { min-height: 76px; font-size: 22px; }
+.pg-confirm { background: linear-gradient(135deg, #b0124f, #d6336c); }
+.pg-note, .pg-error { margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.45; }
+.pg-note { background: #fff0f5; color: #7a2250; }
+.pg-error { background: #ffe3e3; color: #9b1c1c; font-weight: 600; }
+.pg-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.pg-thumb { position: relative; aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: #ffe0ea; display: flex; align-items: center; justify-content: center; }
+.pg-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pg-thumb-error { padding: 10px; font-size: 13px; line-height: 1.35; color: #9b1c1c; font-weight: 600; }
+.pg-remove {
+  position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(74, 22, 48, 0.78); color: #fff; cursor: pointer; touch-action: manipulation;
+}
+.pg-sent-tag { position: absolute; left: 6px; bottom: 6px; padding: 3px 10px; border-radius: 999px; background: #1f8a4c; color: #fff; font-size: 13px; font-weight: 600; }
+.pg-link { align-self: center; padding: 10px 14px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: #a5285e; text-decoration: underline; cursor: pointer; }
+.pg-progress p { margin: 8px 0 0; font-size: 15px; font-weight: 600; color: #7a2250; }
+.pg-bar { height: 14px; border-radius: 999px; background: #ffd3e1; overflow: hidden; }
+.pg-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #d6336c, #f27ea5); transition: width .25s ease; }
+.pg-spin, .pg-pulse { width: 34px; height: 34px; border-radius: 50%; border: 4px solid #f6b2c8; border-top-color: #c2185b; animation: pg-turn .9s linear infinite; }
+.pg-pulse { width: 56px; height: 56px; margin: 4px auto; }
+.pg-heart { font-size: 56px; line-height: 1; color: #d6336c; animation: pg-beat 1.4s ease-in-out infinite; }
+.pg-sent { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.pg-sent h2 { margin: 0; font-family: "Pacifico", "Be Vietnam Pro", cursive; font-weight: 400; font-size: 26px; line-height: 1.4; color: #c2185b; }
+.pg-sent p { margin: 0; font-size: 16px; line-height: 1.55; color: #5b2342; }
+@keyframes pg-turn { to { transform: rotate(360deg); } }
+@keyframes pg-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .pg-spin, .pg-pulse, .pg-heart { animation: none; } .pg-bar span { transition: none; } }
+
+/* Màn hình chiếu: chỉ có ảnh. */
+html.projector-live, html.projector-live body { background: #000; overflow: hidden; cursor: none; }
+.pj-root { position: fixed; inset: 0; z-index: 2147483000; background-color: #000; background-position: center; background-size: cover; background-repeat: no-repeat; overflow: hidden; cursor: none; }
+.pj-root canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; }
+
+/* Trang quản lý "Màn hình chiếu" */
+.projector-admin { display: flex; flex-direction: column; gap: 18px; }
+.pa-section h3 { margin: 0 0 6px; }
+.pa-section > .muted { margin: 0 0 14px; }
+.pa-hidden { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+.pa-qr-row { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.pa-qr { padding: 10px; background: #fff; border: 1px solid var(--line, #dcd3c8); border-radius: 14px; line-height: 0; }
+.pa-qr-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pa-url { display: block; padding: 8px 12px; background: #f6f1ea; border-radius: 8px; font-size: 14px; word-break: break-all; }
+.pa-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.pa-actions button, .pa-copy button, .pa-photo-actions button, .pa-photo-actions a, .pa-upload { display: inline-flex; align-items: center; gap: 6px; }
+.pa-lightbox { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 24px; background: rgba(30, 14, 22, 0.86); }
+.pa-lightbox-qr { width: min(90vw, 90vh, 640px); padding: 18px; background: #fff; border-radius: 20px; }
+.pa-lightbox-close { position: absolute; top: 18px; right: 18px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; cursor: pointer; display: grid; place-items: center; }
+.pa-field { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 0; border: 0; padding: 0; min-width: 0; }
+.pa-field > span, .pa-field > legend { font-weight: 600; font-size: 14px; padding: 0; }
+.pa-copy { display: flex; gap: 8px; flex-wrap: wrap; }
+.pa-copy input { flex: 1 1 280px; min-width: 0; }
+.pa-settings { display: flex; flex-direction: column; gap: 4px; }
+.pa-check { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line, #eadfd5); cursor: pointer; }
+.pa-check:first-child { border-top: 0; }
+.pa-check input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.pa-check span { display: flex; flex-direction: column; gap: 2px; }
+.pa-check small { color: var(--muted, #72665d); font-size: 13px; line-height: 1.45; }
+.pa-check.is-off { opacity: .62; cursor: default; }
+.pa-seconds input { width: 140px; }
+.pa-segment { display: inline-flex; border: 1px solid var(--line, #dcd3c8); border-radius: 10px; overflow: hidden; }
+.pa-segment label { padding: 8px 18px; cursor: pointer; font-weight: 600; font-size: 14px; background: #fff; }
+.pa-segment label + label { border-left: 1px solid var(--line, #dcd3c8); }
+.pa-segment label.on { background: #4b332a; color: #fff; }
+.pa-segment input { position: absolute; opacity: 0; pointer-events: none; }
+.pa-segment label:focus-within { outline: 3px solid #b0124f; outline-offset: -3px; }
+.pa-bg-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pa-color { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.pa-color input { width: 48px; height: 36px; padding: 0; border: 1px solid var(--line, #dcd3c8); border-radius: 8px; background: none; }
+.pa-upload { cursor: pointer; }
+.pa-upload input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pa-bg-preview { position: relative; margin-top: 8px; height: 110px; max-width: 320px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line, #dcd3c8); display: flex; align-items: flex-end; }
+.pa-bg-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pa-bg-preview small { position: relative; margin: 8px; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .88); color: #302822; font-size: 12px; }
+.pa-photos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.pa-photo { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line, #dcd3c8); border-radius: 14px; background: #fff; }
+.pa-photo.is-current { border-color: #d6336c; box-shadow: 0 0 0 2px rgba(214, 51, 108, .25); }
+.pa-thumb { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #efe6dc; }
+.pa-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; background: #1d1511; }
+.pa-badge { position: absolute; left: 6px; top: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, .92); color: #4b332a; }
+.pa-badge.live { background: #d6336c; color: #fff; }
+.pa-badge.waiting { background: #fff3cd; color: #7a5b00; }
+.pa-time { margin: 0; font-size: 13px; color: var(--muted, #72665d); }
+.pa-photo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-photo-actions button, .pa-photo-actions a { padding: 6px 10px; font-size: 13px; }
+.pa-photo-actions .danger { color: #9b1c1c; }
+.pa-empty { padding: 18px 0; text-align: center; }

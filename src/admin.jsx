@@ -17,6 +17,7 @@ const ResourceManager = lazyNamed(() => import("./admin/resources"), "ResourceMa
 const BookingsManager = lazyNamed(() => import("./admin/bookings"), "BookingsManager");
 const Overview = lazyNamed(() => import("./admin/overview"), "Overview");
 const Statistics = lazyNamed(() => import("./admin/statistics"), "Statistics");
+const ProjectorManager = lazyNamed(() => import("./admin/projector"), "ProjectorManager");
 const ScreensManager = lazyNamed(() => import("./admin/screens"), "ScreensManager");
 const ThemesManager = lazyNamed(() => import("./admin/themes"), "ThemesManager");
 const FramesManager = lazyNamed(() => import("./admin/frames"), "FramesManager");
@@ -183,6 +184,8 @@ export function Admin() {
                 />
               ) : currentTab === "print-queue" ? (
                 <PrintQueue canOperate={can(user, "print:operate")} canDelete={isAdmin} />
+              ) : currentTab === "projector" ? (
+                <ProjectorManager notify={notify} />
               ) : currentTab === "screens" ? (
                 <ScreensManager notify={notify} />
               ) : currentTab === "frames" ? (

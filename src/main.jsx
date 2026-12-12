@@ -34,6 +34,10 @@ const AlbumPage = lazy(() =>
   import("./pages").then((m) => ({ default: m.AlbumPage })),
 );
 const Kiosk = lazy(() => import("./kiosk").then((m) => ({ default: m.Kiosk })));
+// Khách gửi ảnh lên màn hình chiếu (mở bằng mã QR) và màn hình chiếu ở màn hình phụ: hai trang độc lập, không nằm trong
+// khung chung (không tải danh mục, không hiện thanh trạng thái / chữ nào ngoài nội dung của trang).
+const GuestProjector = lazy(() => import("./projector/guest.jsx").then((m) => ({ default: m.GuestProjector })));
+const ProjectorDisplay = lazy(() => import("./projector/display.jsx").then((m) => ({ default: m.ProjectorDisplay })));
 const Admin = lazy(() => import("./admin").then((m) => ({ default: m.Admin })));
 
 // Web chỉ dùng nội bộ tiệm: nhân viên dùng trang quản trị, máy chụp trong phòng dùng /kiosk,
@@ -107,6 +111,8 @@ function NotFound() {
 }
 
 const router = createBrowserRouter([
+  { path: "/gui-anh", element: <Suspense fallback={null}><GuestProjector /></Suspense> },
+  { path: "/chieu/:key", element: <Suspense fallback={null}><ProjectorDisplay /></Suspense> },
   {
     element: <App />,
     children: [

@@ -22,6 +22,7 @@
     "@fontsource/patrick-hand": "5.1.1",
     "@fontsource/playfair-display": "5.1.1",
     "@mediapipe/tasks-vision": "1.0.1",
+    "heic2any": "^0.0.4",
     "lucide-react": "^0.468.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.1.1",

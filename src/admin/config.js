@@ -15,6 +15,7 @@ import {
   Printer,
   Inbox,
   Banknote,
+  MonitorPlay,
 } from "lucide-react";
 import {
   custom,
@@ -99,6 +100,8 @@ export const NAV_TREE = [
   ["bookings", "Đơn hàng", ClipboardList],
   // Phòng Selfbooth: lệnh in khách gửi từ điện thoại, nhân viên ở quầy bấm In (máy DNP DS820 ở quầy).
   ["print-queue", "Hàng chờ in", Inbox],
+  // Khách gửi ảnh từ điện thoại lên màn hình phụ của tiệm: mã QR, link màn hình chiếu, cài đặt và ảnh đã gửi.
+  ["projector", "Màn hình chiếu", MonitorPlay],
   ["rooms", "Quản lý máy", DoorOpen],
   ["setup-group", "Thiết lập", Settings2, [
     ["screens", "Màn hình chờ", Monitor],
@@ -156,6 +159,7 @@ export const NAV_DESCRIPTIONS = {
   statistics: "Biểu đồ doanh thu và số đơn theo ngày hoặc tháng, so sánh với kỳ trước.",
   bookings: "Tìm đơn, gửi link ảnh, tải xuống hoặc in lại chỉ trong một màn hình.",
   "print-queue": "Lệnh in phòng Selfbooth khách gửi từ điện thoại: bấm In 20×30 để in ra máy DNP DS820 ở quầy, nhận ảnh rồi bấm Đã in.",
+  projector: "Mã QR cho khách gửi ảnh từ điện thoại, màn hình chiếu ở màn hình phụ, cài đặt chiếu ảnh và danh sách ảnh khách đã gửi.",
   rooms: "Thông tin máy, chế độ lật ảnh, trạng thái kết nối và liên kết cài máy chụp.",
   screens: "Ảnh và lời mời trên màn hình chờ: cấu hình chung cho mọi máy hoặc riêng từng máy.",
   themes: "Nhóm khung theo chủ đề, bật / tắt chủ đề và sắp xếp thứ tự khách thấy.",
