@@ -32,6 +32,12 @@ export function uploadPhoto(blob, { session, uploadId, onProgress, signal }) {
   });
 }
 
+export async function fetchTexts(signal) {
+  const response = await fetch(getApiUrl("/api/projector/texts"), { cache: "no-store", signal });
+  if (!response.ok) throw new Error("texts");
+  return (await response.json()).texts || {};
+}
+
 export async function fetchStatus(ids, session, signal) {
   const response = await fetch(getApiUrl(`/api/projector/status?ids=${ids.join(",")}`), {
     headers: { "X-Projector-Session": session },

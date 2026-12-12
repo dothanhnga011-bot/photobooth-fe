@@ -4,13 +4,13 @@ import { getApiUrl } from "../api.js";
 // màn hình (kể cả Retina / 4K), làm nét, chuyển ảnh mờ dần rồi báo máy chủ "đã hiện" (ack) để bắt đầu tính giờ.
 
 // ── Phần thuần tính toán (có kiểm thử) ────────────────────────────────────────────────────
-// Ảnh ngang: hiện trọn vẹn (không cắt, không méo, phần thừa màu đen). Ảnh dọc / vuông: phóng to kín màn hình, căn giữa,
-// cắt phần thừa (tắt "Phóng to ảnh dọc" thì hiện trọn vẹn như ảnh ngang).
-export function fitRect(imageWidth, imageHeight, canvasWidth, canvasHeight, fillPortrait = true) {
-  const cover = fillPortrait && imageWidth <= imageHeight;
-  const scale = (cover ? Math.max : Math.min)(canvasWidth / imageWidth, canvasHeight / imageHeight);
+// Bật "phóng to kín màn hình" (mặc định): mọi ảnh phủ kín màn hình, không còn viền đen, cắt bớt phần thừa. Khi phải cắt
+// trên/dưới thì cắt đỉnh ít hơn đáy (30/70) để không mất đầu người. Tắt thì ảnh hiện trọn vẹn, căn giữa.
+export function fitRect(imageWidth, imageHeight, canvasWidth, canvasHeight, fill = true) {
+  const scale = (fill ? Math.max : Math.min)(canvasWidth / imageWidth, canvasHeight / imageHeight);
   const width = imageWidth * scale, height = imageHeight * scale;
-  return { x: (canvasWidth - width) / 2, y: (canvasHeight - height) / 2, width, height };
+  const spare = canvasHeight - height;
+  return { x: (canvasWidth - width) / 2, y: spare * (spare < 0 ? 0.3 : 0.5), width, height };
 }
 
 export const SHARPNESS = { off: 0, medium: 0.4, strong: 0.8 };

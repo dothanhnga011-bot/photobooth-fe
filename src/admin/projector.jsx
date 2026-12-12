@@ -6,6 +6,7 @@ import { Button, ErrorBox, useToast } from "../studio";
 import { useLiveData } from "../use-live-data";
 import { imageData } from "./image-data";
 import "../projector/projector.css";
+import { GUEST_TEXTS } from "../projector/texts.js";
 
 const SHARPNESS = [["off", "Tắt"], ["medium", "Vừa"], ["strong", "Mạnh"]];
 const STATUS = { waiting: "Đang chờ chiếu", showing: "Đã chiếu", shown: "Đã chiếu" };
@@ -186,7 +187,7 @@ function Settings({ settings, save, toast }) {
         </label>
         <label className="pa-check">
           <input type="checkbox" checked={settings.fillPortrait} onChange={(e) => save({ fillPortrait: e.target.checked })} />
-          <span><strong>Phóng to ảnh dọc cho kín màn hình</strong><small>Ảnh dọc và ảnh vuông được phóng to kín màn hình (cắt bớt phần thừa). Ảnh ngang luôn hiện trọn vẹn.</small></span>
+          <span><strong>Phóng to ảnh cho kín màn hình</strong><small>Mọi ảnh phủ kín màn hình, cắt bớt phần thừa. Tắt đi thì ảnh hiện trọn vẹn, có viền đen.</small></span>
         </label>
         <fieldset className="pa-field pa-radio">
           <legend>Độ nét</legend>
@@ -222,6 +223,42 @@ function Settings({ settings, save, toast }) {
           </div>
         </div>
       </div>
+    </section>
+  );
+}
+
+// Sửa chữ trên trang khách. Bấm Lưu mới áp dụng (trang quản lý tự làm mới mỗi vài giây nên không tự lưu khi đang gõ).
+function Texts({ texts, save }) {
+  const [draft, setDraft] = useState(() => ({ ...texts }));
+  const [busy, setBusy] = useState(false);
+  const submit = async (next) => {
+    setBusy(true);
+    const clean = Object.fromEntries(Object.entries(next).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value));
+    await save(clean);
+    setBusy(false);
+  };
+  return (
+    <section className="panel pa-section" aria-label="Chữ trên trang khách">
+      <h3>Chữ trên trang khách</h3>
+      <p className="muted">Sửa chữ khách nhìn thấy khi quét mã QR. Ô để trống thì dùng chữ mặc định (chữ mờ trong ô). Các phần trong ngoặc nhọn như {"{count}"} sẽ được thay bằng con số.</p>
+      <form onSubmit={(event) => { event.preventDefault(); submit(draft); }}>
+        <div className="pa-texts">
+          {GUEST_TEXTS.map(([key, label, fallback]) => (
+            <label key={key} className="pa-field">
+              <span>{label}</span>
+              <textarea rows={fallback.length > 45 ? 2 : 1} maxLength={300} placeholder={fallback} value={draft[key] || ""}
+                onChange={(e) => setDraft((current) => ({ ...current, [key]: e.target.value }))} />
+            </label>
+          ))}
+        </div>
+        <div className="pa-actions pa-texts-actions">
+          <Button type="submit" disabled={busy}>Lưu chữ</Button>
+          <button type="button" className="outline" disabled={busy}
+            onClick={() => { if (window.confirm("Đưa tất cả chữ về mặc định?")) { setDraft({}); submit({}); } }}>
+            Về mặc định
+          </button>
+        </div>
+      </form>
     </section>
   );
 }
@@ -286,6 +323,14 @@ export function ProjectorManager({ notify }) {
     }
   }, [notify, reload, toast]);
 
+  const saveTexts = async (texts) => {
+    try {
+      const result = await api("/admin/projector/texts", { method: "PUT", body: { texts } });
+      setData((current) => current && { ...current, texts: result.texts });
+      notify("Đã lưu chữ trên trang khách.");
+    } catch (e) { toast.error(e.message); }
+  };
+
   const act = {
     show: async (photo) => {
       try {
@@ -311,8 +356,9 @@ export function ProjectorManager({ notify }) {
       {!data ? <p className="muted" role="status">Đang tải…</p> : (
         <>
           <DisplayCard data={data} reload={reload} notify={notify} />
-          <Settings settings={data.settings} save={save} toast={toast} />
           <Photos data={data} act={act} />
+          <Settings settings={data.settings} save={save} toast={toast} />
+          <Texts texts={data.texts || {}} save={saveTexts} />
         </>
       )}
     </div>

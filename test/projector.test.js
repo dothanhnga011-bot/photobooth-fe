@@ -2,44 +2,35 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canvasSize, fitRect, sharpen } from "../src/projector/display-engine.js";
 import { fitWithin, guestSession, isHeic, summarize } from "../src/projector/photo-prep.js";
+import { guestText } from "../src/projector/texts.js";
 
 const near = (a, b, message) => assert.ok(Math.abs(a - b) < 0.001, `${message}: ${a} ≠ ${b}`);
 
-test("ảnh ngang hiện trọn vẹn, không cắt, không méo, phần thừa màu đen", () => {
-  // Ảnh 4:3 trên màn 16:9: vừa chiều cao, hai bên trống.
-  const r = fitRect(4000, 3000, 1920, 1080);
-  near(r.height, 1080, "vừa chiều cao");
-  near(r.width / r.height, 4 / 3, "giữ tỉ lệ");
-  assert.ok(r.x > 0 && r.y === 0, "căn giữa, hai bên trống");
-  // Ảnh siêu rộng 21:9 trên màn 16:9: vừa chiều rộng, trên dưới trống.
-  const wide = fitRect(2100, 900, 1920, 1080);
-  near(wide.width, 1920, "vừa chiều rộng");
-  assert.ok(wide.y > 0 && wide.x === 0);
-  // Mọi ảnh ngang nằm gọn trong màn hình.
-  for (const [w, h] of [[4000, 3000], [3000, 2000], [1920, 1080], [1600, 1599]]) {
-    const f = fitRect(w, h, 1920, 1080);
-    assert.ok(f.x >= -0.001 && f.y >= -0.001 && f.x + f.width <= 1920.001 && f.y + f.height <= 1080.001, `${w}×${h} bị cắt`);
+const covers = (r, w, h) => r.x <= 0.001 && r.y <= 0.001 && r.x + r.width >= w - 0.001 && r.y + r.height >= h - 0.001;
+
+test("mọi ảnh phủ kín màn hình, giữ tỉ lệ, không viền đen", () => {
+  for (const [w, h] of [[4000, 3000], [2100, 900], [1920, 1080], [3000, 4000], [2000, 2000]]) {
+    for (const [cw, ch] of [[1920, 1080], [1080, 1920]]) {
+      const r = fitRect(w, h, cw, ch);
+      assert.ok(covers(r, cw, ch), `${w}×${h} trên ${cw}×${ch} còn viền`);
+      near(r.width / r.height, w / h, "giữ tỉ lệ");
+    }
   }
 });
 
-test("ảnh dọc và ảnh vuông phóng to kín màn hình, căn giữa, cắt phần thừa", () => {
+test("phải cắt trên dưới thì giữ phần đầu nhiều hơn, hai bên cắt đều", () => {
   const portrait = fitRect(3000, 4000, 1920, 1080);
-  near(portrait.width, 1920, "kín chiều rộng");
-  assert.ok(portrait.height > 1080 && portrait.y < 0, "tràn trên dưới (bị cắt)");
-  near(portrait.x, 0, "không còn khoảng trống hai bên");
-  near(portrait.y, (1080 - portrait.height) / 2, "căn giữa");
-  const square = fitRect(2000, 2000, 1920, 1080);
-  near(square.width, 1920, "ảnh vuông kín chiều rộng");
-  assert.ok(square.x <= 0.001 && square.x + square.width >= 1919.999 && square.y + square.height >= 1079.999 && square.y <= 0.001);
-  // Màn hình dọc: ảnh dọc kín cả hai chiều.
-  const tall = fitRect(3000, 4000, 1080, 1920);
-  assert.ok(tall.x <= 0.001 && tall.y <= 0.001 && tall.x + tall.width >= 1079.999 && tall.y + tall.height >= 1919.999);
+  near(portrait.y, (1080 - portrait.height) * 0.3, "cắt đỉnh ít hơn đáy");
+  const wide = fitRect(2100, 900, 1920, 1080);
+  near(wide.x, (1920 - wide.width) / 2, "căn giữa hai bên");
 });
 
-test("tắt \"Phóng to ảnh dọc\" thì ảnh dọc cũng hiện trọn vẹn", () => {
+test("tắt \"Phóng to ảnh\" thì ảnh hiện trọn vẹn, căn giữa", () => {
   const r = fitRect(3000, 4000, 1920, 1080, false);
   near(r.height, 1080, "vừa chiều cao");
-  assert.ok(r.x > 0 && r.width < 1920);
+  near(r.x, (1920 - r.width) / 2, "căn giữa");
+  const landscape = fitRect(4000, 3000, 1920, 1080, false);
+  assert.ok(landscape.x > 0 && landscape.y === 0);
 });
 
 test("canvas vẽ đúng độ phân giải thật của màn hình (Retina / 4K) và có trần bộ nhớ", () => {
@@ -112,4 +103,11 @@ test("mã phiên của khách ngẫu nhiên, giữ nguyên trong cùng phiên tr
   assert.equal(guestSession(storage), first);
   const other = new Map();
   assert.notEqual(guestSession({ getItem: (k) => other.get(k) ?? null, setItem: (k, v) => other.set(k, v) }), first);
+});
+
+test("chữ trang khách: ô đã sửa thay chữ mặc định, ô trống giữ mặc định, con số được điền", () => {
+  const t = guestText({ title: "Xin chào", choose: "   ", waitingMany: "Còn {count} tấm" });
+  assert.equal(t("title"), "Xin chào");
+  assert.equal(t("choose"), "Chọn ảnh");
+  assert.equal(t("waitingMany", { count: 3 }), "Còn 3 tấm");
 });

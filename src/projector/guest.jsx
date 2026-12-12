@@ -5,9 +5,15 @@ import "@fontsource/pacifico/latin-400.css";
 import "@fontsource/pacifico/vietnamese-400.css";
 import "./projector.css";
 import { MAX_PHOTOS, PrepError, guestSession, newUploadId, preparePhoto, summarize } from "./photo-prep.js";
-import { fetchStatus, uploadPhoto } from "./guest-api.js";
+import { fetchStatus, fetchTexts, uploadPhoto } from "./guest-api.js";
+import { guestText } from "./texts.js";
 
 const SENT_KEY = "projector-sent";
+const TEXTS_KEY = "projector-texts";
+// Nhớ chữ của lần trước để mở trang không bị nháy từ chữ mặc định sang chữ của tiệm.
+const readTexts = () => {
+  try { return JSON.parse(localStorage.getItem(TEXTS_KEY) || "{}"); } catch { return {}; }
+};
 const readSent = () => {
   try {
     const ids = JSON.parse(sessionStorage.getItem(SENT_KEY) || "[]");
@@ -35,11 +41,22 @@ export function GuestProjector() {
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
+  const [texts, setTexts] = useState(readTexts);
+  const t = guestText(texts);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchTexts(controller.signal).then((value) => {
+      setTexts(value);
+      try { localStorage.setItem(TEXTS_KEY, JSON.stringify(value)); } catch { /* chế độ riêng tư */ }
+    }).catch(() => { /* mất mạng: dùng chữ đang có */ });
+    return () => controller.abort();
+  }, []);
+  const title = t("title");
   useEffect(() => {
     const previous = document.title;
-    document.title = "Gửi ảnh lên màn hình";
+    document.title = title;
     return () => { document.title = previous; };
-  }, []);
+  }, [title]);
   // Giải phóng ảnh xem trước khi rời trang.
   useEffect(() => () => itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url)), []);
 
@@ -51,7 +68,7 @@ export function GuestProjector() {
     event.target.value = "";
     if (!files.length) return;
     const room = MAX_PHOTOS - itemsRef.current.length;
-    setNotice(files.length > room ? `Mỗi lần gửi tối đa ${MAX_PHOTOS} ảnh nên mình chỉ lấy ${room} ảnh đầu thôi nhé.` : "");
+    setNotice(files.length > room ? t("limitNote", { max: MAX_PHOTOS, count: room }) : "");
     const added = files.slice(0, Math.max(0, room)).map((file) => ({ key: nextKey++, file, status: "preparing", uploadId: newUploadId() }));
     if (!added.length) return;
     setSendError("");
@@ -162,21 +179,26 @@ export function GuestProjector() {
 
   return (
     <div className="pg-page">
+      <div className="pg-lace pg-lace-top" aria-hidden="true" />
+      <div className="pg-lace pg-lace-bottom" aria-hidden="true" />
+      <div className="pg-hearts" aria-hidden="true">
+        {[...Array(10)].map((_, index) => <i key={index}>♥</i>)}
+      </div>
       <div className="pg-card">
-        <p className="pg-kicker">Mellow Photobooth</p>
-        <h1 className="pg-title">Gửi ảnh lên màn hình</h1>
+        <p className="pg-kicker">{t("kicker")}</p>
+        <h1 className="pg-title">{title}</h1>
         {sentIds.length ? (
-          <SentView statuses={statuses} onAgain={again} />
+          <SentView statuses={statuses} onAgain={again} t={t} />
         ) : (
           <>
             <p className="pg-lead">
-              Chọn tối đa {MAX_PHOTOS} ảnh trong điện thoại, bấm gửi là ảnh hiện lên màn hình của tiệm sau vài giây.
+              {t("lead", { max: MAX_PHOTOS })}
             </p>
             <input ref={input} className="pg-file" type="file" accept="image/*,.heic,.heif" multiple onChange={choose}
               disabled={sending} aria-hidden="true" tabIndex={-1} />
             {items.length < MAX_PHOTOS && (
               <button type="button" className="pg-button pg-big" onClick={() => input.current?.click()} disabled={sending}>
-                <ImagePlus size={26} aria-hidden="true" /> {items.length ? "Chọn thêm ảnh" : "Chọn ảnh"}
+                <ImagePlus size={26} aria-hidden="true" /> {items.length ? t("chooseMore") : t("choose")}
               </button>
             )}
             {notice && <p className="pg-note" role="status">{notice}</p>}
@@ -193,19 +215,19 @@ export function GuestProjector() {
                           <X size={18} aria-hidden="true" />
                         </button>
                       )}
-                      {item.id && <span className="pg-sent-tag">Đã gửi</span>}
+                      {item.id && <span className="pg-sent-tag">{t("sentTag")}</span>}
                     </li>
                   ))}
                 </ul>
                 {!sending && (
-                  <button type="button" className="pg-link" onClick={clearAll}>Bỏ hết, chọn lại</button>
+                  <button type="button" className="pg-link" onClick={clearAll}>{t("clearAll")}</button>
                 )}
               </>
             )}
             {sending && (
               <div className="pg-progress" role="status" aria-live="polite">
                 <div className="pg-bar"><span style={{ width: `${percent}%` }} /></div>
-                <p>Đang gửi ảnh {Math.min(progress.done + 1, progress.total)}/{progress.total} · {percent}%</p>
+                <p>{t("progress", { current: Math.min(progress.done + 1, progress.total), total: progress.total, percent })}</p>
               </div>
             )}
             {sendError && (
@@ -214,7 +236,7 @@ export function GuestProjector() {
             {ready.length > 0 && (
               <button type="button" className="pg-button pg-confirm" onClick={send} disabled={sending || preparing}>
                 {sendError && !sending ? <RefreshCw size={22} aria-hidden="true" /> : <Send size={22} aria-hidden="true" />}
-                {sending ? "Đang gửi…" : preparing ? "Đang xử lý ảnh…" : sendError ? "Thử lại" : "Xác nhận gửi ảnh"}
+                {sending ? t("sending") : preparing ? t("preparing") : sendError ? t("retry") : t("confirm")}
               </button>
             )}
           </>
@@ -224,36 +246,37 @@ export function GuestProjector() {
   );
 }
 
-function SentView({ statuses, onAgain }) {
+function SentView({ statuses, onAgain, t }) {
   const { phase, waiting, ahead } = summarize(statuses);
   return (
     <div className="pg-sent" role="status" aria-live="polite">
       {phase === "waiting" && (
         <>
           <div className="pg-pulse" aria-hidden="true" />
-          <h2>Đang chờ chiếu</h2>
+          <h2>{t("waitingTitle")}</h2>
           <p>
-            {waiting > 1 ? `Còn ${waiting} ảnh của bạn đang xếp hàng. ` : "Ảnh của bạn đang xếp hàng. "}
-            {ahead > 0 ? `Phía trước còn ${ahead} ảnh của các bạn khác, ` : ""}bạn cứ để màn hình này mở nhé.
+            {waiting > 1 ? t("waitingMany", { count: waiting }) : t("waitingOne")}{" "}
+            {ahead > 0 && `${t("waitingAhead", { count: ahead })} `}
+            {t("waitingHint")}
           </p>
         </>
       )}
       {phase === "showing" && (
         <>
           <div className="pg-heart" aria-hidden="true">♥</div>
-          <h2>Ảnh của bạn đang được chiếu</h2>
-          <p>Nhìn lên màn hình của tiệm nhé! Cảm ơn bạn đã gửi ảnh.</p>
+          <h2>{t("showingTitle")}</h2>
+          <p>{t("showingText")}</p>
         </>
       )}
       {phase === "done" && (
         <>
           <div className="pg-heart" aria-hidden="true">♥</div>
-          <h2>Cảm ơn bạn đã gửi ảnh.</h2>
-          <p>Ảnh của bạn đã được chiếu xong rồi.</p>
+          <h2>{t("doneTitle")}</h2>
+          <p>{t("doneText")}</p>
         </>
       )}
       <button type="button" className="pg-button pg-big" onClick={onAgain}>
-        <ImagePlus size={26} aria-hidden="true" /> Gửi ảnh khác
+        <ImagePlus size={26} aria-hidden="true" /> {t("again")}
       </button>
     </div>
   );

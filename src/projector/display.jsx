@@ -10,7 +10,7 @@ function toggleFullscreen() {
   else (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root)?.catch?.(() => {});
 }
 
-// Màn hình chiếu (mở trên màn hình phụ / TV): CHỈ có ảnh. Không chữ, nút, logo, khung; ẩn con trỏ chuột.
+// Màn hình chiếu (mở trên màn hình phụ / TV): CHỈ có ảnh. Không chữ, nút, logo, khung; con trỏ chuột tự ẩn khi để yên.
 // Bấm đúp hoặc nhấn F để bật / tắt toàn màn hình.
 export function ProjectorDisplay() {
   const { key } = useParams();
@@ -24,6 +24,14 @@ export function ProjectorDisplay() {
       if ((event.key === "f" || event.key === "F") && !event.ctrlKey && !event.metaKey && !event.altKey) toggleFullscreen();
     };
     window.addEventListener("keydown", onKey);
+    const screen = root.current;
+    let idle = null;
+    const onMove = () => {
+      screen.classList.add("pj-pointer");
+      clearTimeout(idle);
+      idle = setTimeout(() => screen.classList.remove("pj-pointer"), 3000);
+    };
+    window.addEventListener("mousemove", onMove);
     // Giữ màn hình không tự tắt (Safari 16.4+, Chrome); xin lại khi quay về tab.
     let lock = null;
     const keepAwake = async () => {
@@ -35,6 +43,8 @@ export function ProjectorDisplay() {
     return () => {
       stop();
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousemove", onMove);
+      clearTimeout(idle);
       document.removeEventListener("visibilitychange", onVisible);
       lock?.release?.().catch(() => {});
       document.documentElement.classList.remove("projector-live");
