@@ -124,10 +124,10 @@ html[data-transition="reorder"] .studio-grid figure {
 
   /* Tương tác nhỏ */
   .tile-heart[aria-pressed="true"] svg {
-    animation: pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+    animation: pop 0.4s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .theme-check {
-    animation: pop 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+    animation: pop 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .studio-steps button,
   .editor-tabs button,

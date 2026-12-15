@@ -12,6 +12,7 @@ colors:
   blush-hover: "#f8cdd1"
   ink: "#302822"
   muted: "#72665d"
+  mellow-muted: "#6a4c3b"
   line: "#dcd3c8"
   booth-bg: "#211a16"
   booth-panel: "#322821"
@@ -141,7 +142,7 @@ Hệ được ghi từ giao diện React/CSS đã dựng: đối chiếu `src/st
 
 - Ảnh lớn, chữ Việt dễ đọc, trạng thái chọn rõ.
 - Cùng ngôn ngữ điều khiển cho quản trị, album và kiosk.
-  Logo gốc là `public/logo-m.jpg`: chữ “M.” nâu trên nền kem do người dùng gửi (22/10/2026), chỉ cắt vuông quanh chữ và thu về 1024×1024 để rõ ở cỡ nhỏ, không vẽ lại. Riêng phòng Selfbooth có hoa văn lá cuộn vàng cổ do ImageGen tạo; nguồn và prompt ở `src/kiosk/assets/README.md`.
+  Logo gốc là `public/logo-m.jpg`: chữ “M.” nâu trên nền kem do người dùng gửi (22/10/2026), chỉ cắt vuông quanh chữ và thu về 1024×1024 để rõ ở cỡ nhỏ, không vẽ lại. Từ 13/11 màn máy chụp (cả PTB và Selfbooth) là nền kraft trơn: không sao, không viền hay góc lá cuộn vàng. Các tệp `classic-ornaments.jsx`, `rococo-corner-gold.webp` và `kiosk-classic.css` vẫn giữ trong mã.
 
 ## Colors
 
@@ -152,9 +153,10 @@ Frontmatter là nguồn token chuẩn; dải sắc độ được suy ra trong s
 
 ## Typography
 
-Dùng Be Vietnam Pro cho toàn bộ giao diện; bốn TTF (400/500/600/700) lưu tại `public/fonts/`, nguồn Google Fonts, giấy phép `public/fonts/OFL.txt`, tải bằng `font-display: swap`.
+Be Vietnam Pro là chữ chính của quản trị, album và nội dung máy chụp; bốn TTF (400/500/600/700) lưu tại `public/fonts/`, nguồn Google Fonts, giấy phép `public/fonts/OFL.txt`, tải bằng `font-display: swap`.
+Các font phụ, mỗi font một chỗ: Playfair Display (`--mellow-display`) cho tiêu đề máy chụp; "Mellow Figures" là chữ số Be Vietnam Pro 700 thay chữ số kiểu cổ của Playfair ở mã vé, giá tiền và đồng hồ; Patrick Hand (`--mellow-hand`) cho dòng chữ viết tay dưới tiêu đề máy chụp; Cormorant Garamond (`--display`) cho tiêu đề album Selfbooth "Ảnh của bạn"; Pacifico chỉ cho trang khách gửi ảnh lên màn hình chiếu (`/gui-anh`).
 Headline dành cho album; tiêu đề quản trị là 25px/600. Trên điện thoại, tiêu đề quản trị giảm còn 21px, album còn 23px; title dành cho các vùng nghiệp vụ.
-Body là chữ chính; đoạn văn có line-height 1.65–1.7. Label dành cho điều khiển; thông tin phụ thường 12px, metadata dày có 11px.
+Body là chữ chính; đoạn văn có line-height 1.65–1.7. Label dành cho điều khiển; thông tin phụ thường 12px. Chữ nhỏ nhất trong quản trị và album là 12px (riêng nhãn trục biểu đồ doanh thu 10–11px); `src/styles/readability.css` giữ các mốc này.
 Dùng số tabular cho mã, số ảnh, số lượng và đồng hồ. Ô nhập trên điện thoại dùng 16px.
 
 ## Layout
@@ -175,17 +177,21 @@ Dialog quản trị, trình chỉnh ảnh và bản in có bóng riêng được
 Điều khiển bo 10px, thông báo 12px, ảnh/panel 14px, dialog 16px; nhãn nhỏ 7px. Bản in gần vuông (1–2px) để giữ hình dáng tờ ảnh.
 **The Selection Rule.** Lựa chọn ảnh/khung/tờ in dùng viền nâu 2px cùng dấu chọn, tim hoặc nhãn trạng thái; giữ ảnh bên trong không bị nhuộm màu thương hiệu.
 
-Ngôi sao trang trí dùng SVG tĩnh 5 cánh, nhỏ khoảng 5–12px, màu hồng phấn và nâu nhạt. Sao gom thành cụm quanh logo quản trị, vùng giới thiệu đăng nhập và đầu trang kiosk; thanh logo album dùng nét mảnh kết hợp sao hai bên. Nền thư viện ảnh và vùng nghiệp vụ để trống, không lặp sao dọc lề. Trang trí không đặt lên ảnh, QR, bảng dữ liệu hay vùng camera, không nhận thao tác và không nhấp nháy.
+Ngôi sao trang trí dùng SVG tĩnh 5 cánh, nhỏ khoảng 5–12px, màu hồng phấn và nâu nhạt. Sao gom thành cụm quanh logo quản trị và vùng giới thiệu đăng nhập; thanh logo album dùng nét mảnh kết hợp sao hai bên. Máy chụp không có sao. Nền thư viện ảnh và vùng nghiệp vụ để trống, không lặp sao dọc lề. Trang trí không đặt lên ảnh, QR, bảng dữ liệu hay vùng camera, không nhận thao tác và không nhấp nháy.
 
 ## Components
 
 ### Selfbooth — phương án A đã chọn
 
-Phòng Selfbooth dùng `src/styles/entry/kiosk-classic.css`, chỉ bật dưới `data-kiosk-theme="classic"`. Phương án A giữ giấy be, chữ nâu óc chó và góc lá cuộn Pháp cổ. Nền họa tiết thưa, ít tương phản; trang trí đứng sau thao tác, không bắt sự kiện chạm. Một WebP dùng chung cho bốn góc, không tải ảnh trang trí riêng cho từng vị trí.
+Phòng Selfbooth dùng `src/styles/entry/kiosk-classic.css`, chỉ bật dưới `data-kiosk-theme="classic"`. Phương án A giữ giấy be và chữ nâu óc chó; góc lá cuộn vàng đã bỏ từ 13/11 (xem Overview).
 
 Playfair Display dùng cho tiêu đề và nhãn thẻ nhập mã; Be Vietnam Pro dùng cho nội dung, phím số, đồng hồ và nút. Phím tối thiểu 46px trên màn ngang thấp; focus có viền rõ. Hai cột nhập mã nằm trong vùng tối đa 1120px, phần giới thiệu bên trái và bàn phím bên phải. Màn nhỏ được cuộn thay vì cắt nút xác nhận.
 
 Màn chụp ngang chia live view 2/3 và cột ảnh 1/3. Cột be có đồng hồ, ảnh mới nhất theo tỷ lệ 3:2, dải ảnh ngang và nút Chụp xong. Nhãn số ảnh nằm dưới ảnh lớn, không che hình; đếm ảnh không hiển thị ký hiệu vô cực. Ảnh xem giữ đủ khung, không đổi tệp gốc hay màu ảnh. Màn đứng giữ cách chia live view trên, ảnh dưới.
+
+### Màn hình chiếu
+
+Trang khách gửi ảnh (`/gui-anh`) có chủ đề riêng: nền ren hồng, tiêu đề Pacifico, nút hồng. Trang chiếu trên TV (`/chieu/:key`) chỉ hiện ảnh trên màu nền hoặc ảnh nền đã chọn. Mục quản trị "Màn hình chiếu" dùng nút, ô tick và màu nâu chung của quản trị, không dùng màu hồng của trang khách.
 
 ### Thành phần dùng chung
 
@@ -217,3 +223,6 @@ Chuyển trạng thái thông thường 160ms ease-out; viền bộ khung/tờ i
 - **Don't** vẽ lại, thay màu hoặc thêm chữ vào logo.
 - **Don't** đổi các trạng thái và cảnh báo ngữ nghĩa thành một màu nâu.
 - **Don't** dùng màu hoặc bóng làm tín hiệu duy nhất cho trạng thái chọn.
+- **Do** giữ chữ thường đạt tương phản 4.5:1. Chữ phụ trên nền kraft dùng `mellow-muted` #6a4c3b (đậm hơn từ 15/12; #7a5a48 cũ chỉ đạt 3.7:1 trên thanh bên quản trị).
+- **Don't** đánh dấu thẻ bo góc bằng vạch màu một bên (viền trái dày, dải màu mép trên). Dùng viền đều nhuốm màu trạng thái, nền nhạt hoặc nhãn có chữ.
+- **Do** dùng `Button` (class `button`) cho mọi nút trong quản trị; `<button className="outline">` thiếu class `button` sẽ hiện nút xám mặc định của trình duyệt.

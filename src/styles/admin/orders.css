@@ -393,11 +393,11 @@
     text-align: right;
   }
   .admin-shell .order-payment .received dd {
-    color: #56a52b;
+    color: #3f7a52;
     font-weight: 700;
   }
   .admin-shell .order-payment .unpaid dd {
-    color: #cf594f;
+    color: #b23b31;
   }
   .admin-shell .order-card > .order-more-actions {
     grid-column: 1 / -1;

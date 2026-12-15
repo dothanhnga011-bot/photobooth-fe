@@ -57,11 +57,11 @@ function QrCard() {
         <div className="pa-qr-side">
           <code className="pa-url">{url}</code>
           <div className="pa-actions">
-            <button type="button" className="outline" onClick={() => setBig(true)}><Maximize2 size={16} aria-hidden="true" /> Phóng to</button>
-            <button type="button" className="outline" onClick={() => downloadQr()}><Download size={16} aria-hidden="true" /> Tải về</button>
-            <button type="button" className="outline" onClick={() => { if (!printQr()) toast.error("Trình duyệt đang chặn cửa sổ in. Vui lòng cho phép cửa sổ bật lên."); }}>
+            <Button type="button" className="outline small" onClick={() => setBig(true)}><Maximize2 size={16} aria-hidden="true" /> Phóng to</Button>
+            <Button type="button" className="outline small" onClick={() => downloadQr()}><Download size={16} aria-hidden="true" /> Tải về</Button>
+            <Button type="button" className="outline small" onClick={() => { if (!printQr()) toast.error("Trình duyệt đang chặn cửa sổ in. Vui lòng cho phép cửa sổ bật lên."); }}>
               <Printer size={16} aria-hidden="true" /> In
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -120,14 +120,14 @@ function DisplayCard({ data, reload, notify }) {
       <div className="pa-actions">
         <Button onClick={open}><Monitor size={16} aria-hidden="true" /> Mở màn hình phụ</Button>
       </div>
-      <label className="pa-field">
-        <span>Link riêng để mở trên TV (không cần mật khẩu, chỉ xem được ảnh đang chiếu)</span>
+      <div className="pa-field">
+        <span id="projector-link-label">Link riêng để mở trên TV (không cần mật khẩu, chỉ xem được ảnh đang chiếu)</span>
         <div className="pa-copy">
-          <input readOnly value={link} onFocus={(event) => event.target.select()} aria-label="Link màn hình chiếu" />
-          <button type="button" className="outline" onClick={copy}><Link2 size={16} aria-hidden="true" /> Sao chép</button>
-          <button type="button" className="outline" onClick={renew} disabled={busy}><RefreshCw size={16} aria-hidden="true" /> Tạo link mới</button>
+          <input readOnly value={link} onFocus={(event) => event.target.select()} aria-labelledby="projector-link-label" />
+          <Button type="button" className="outline" onClick={copy}><Link2 size={16} aria-hidden="true" /> Sao chép</Button>
+          <Button type="button" className="outline" onClick={renew} disabled={busy}><RefreshCw size={16} aria-hidden="true" /> Tạo link mới</Button>
         </div>
-      </label>
+      </div>
     </section>
   );
 }
@@ -207,14 +207,14 @@ function Settings({ settings, save, toast }) {
               <input type="color" value={settings.bgColor} onChange={(e) => save({ bgColor: e.target.value })} aria-label="Màu nền" />
               <code>{settings.bgColor}</code>
             </label>
-            <label className="outline pa-upload">
+            <label className="button outline pa-upload">
               <ImagePlus size={16} aria-hidden="true" /> Tải ảnh nền lên
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={background} />
             </label>
             {settings.hasBackground && (
-              <button type="button" className="outline" onClick={() => save(null, () => api("/admin/projector/background", { method: "PUT", body: { clear: true } }), "Đã bỏ ảnh nền.")}>
+              <Button type="button" className="outline" onClick={() => save(null, () => api("/admin/projector/background", { method: "PUT", body: { clear: true } }), "Đã bỏ ảnh nền.")}>
                 <Trash2 size={16} aria-hidden="true" /> Bỏ ảnh nền
-              </button>
+              </Button>
             )}
           </div>
           <div className="pa-bg-preview" style={{ backgroundColor: settings.bgColor }} aria-label="Xem trước nền">
@@ -253,10 +253,10 @@ function Texts({ texts, save }) {
         </div>
         <div className="pa-actions pa-texts-actions">
           <Button type="submit" disabled={busy}>Lưu chữ</Button>
-          <button type="button" className="outline" disabled={busy}
+          <Button type="button" className="outline" disabled={busy}
             onClick={() => { if (window.confirm("Đưa tất cả chữ về mặc định?")) { setDraft({}); submit({}); } }}>
             Về mặc định
-          </button>
+          </Button>
         </div>
       </form>
     </section>
@@ -285,15 +285,15 @@ function Photos({ data, act }) {
               </div>
               <p className="pa-time">{formatDateTime(photo.createdAt)}</p>
               <div className="pa-photo-actions">
-                <button type="button" className="outline" disabled={busyId === photo.id || photo.current} onClick={() => run(photo.id, () => act.show(photo))}>
+                <Button type="button" className="outline small" disabled={busyId === photo.id || photo.current} onClick={() => run(photo.id, () => act.show(photo))}>
                   <Play size={15} aria-hidden="true" /> Chiếu ngay
-                </button>
-                <a className="outline button-link" href={photoUrl(photo.id, "?download=1")} download>
+                </Button>
+                <a className="button outline small" href={photoUrl(photo.id, "?download=1")} download>
                   <Download size={15} aria-hidden="true" /> Tải về
                 </a>
-                <button type="button" className="outline danger" disabled={busyId === photo.id} onClick={() => run(photo.id, () => act.remove(photo))}>
+                <Button type="button" className="outline small danger" disabled={busyId === photo.id} onClick={() => run(photo.id, () => act.remove(photo))}>
                   <Trash2 size={15} aria-hidden="true" /> Xóa
-                </button>
+                </Button>
               </div>
             </li>
           ))}

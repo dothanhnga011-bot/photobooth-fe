@@ -34,3 +34,24 @@
     }
   }
 }
+
+/*
+ * Ngoài lớp (unlayered): các dòng dưới đây bị một quy tắc ngoài lớp cũ đặt 9–11px, quy tắc trong lớp không đè được.
+ * Rà 15/12: tên phòng ở "Mã chụp hôm nay", mô tả dưới tên tài khoản, loại phòng của chủ đề, số tờ nhỏ của gói khổ nhỏ.
+ */
+.admin-shell .today-booking small,
+.admin-shell .table-wrap td small,
+.admin-shell .permission-summary,
+.admin-shell .theme-kind,
+.admin-shell .package-card-details dd small {
+  font-size: 12px;
+}
+/* Dòng mở "Cài đặt nâng cao", "Bảng chi tiết": đủ 24px chiều cao để bấm (giữ dấu tam giác mở/đóng). */
+.admin-shell .bill-advanced > summary,
+.admin-shell .revenue-table > summary {
+  padding-block: 4px;
+}
+/* Album PTB: dòng "Lưu miễn phí" cạnh số vé. */
+.studio-page .studio-album-retention {
+  font-size: 13px;
+}

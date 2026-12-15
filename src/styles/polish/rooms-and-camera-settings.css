@@ -205,13 +205,13 @@
 .printer-status p {
   margin: 0;
   padding: 8px 12px;
-  border-left: 3px solid #6f9a6a;
+  border: 1px solid #c9dcc5;
   border-radius: 8px;
   background: #f3f7f1;
   font-size: 13px;
 }
 .printer-status p.is-warn {
-  border-left-color: #b4562f;
+  border-color: #ecc3ae;
   background: #fbefe8;
 }
 .printer-status p small {

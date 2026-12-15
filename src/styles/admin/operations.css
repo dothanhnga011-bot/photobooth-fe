@@ -50,7 +50,7 @@
     content: "";
   }
   .admin-shell .room-board {
-    --room-ink: #3f7a52;
+    --room-ink: #356b47;
     --room-soft: #e8f3eb;
   }
   .admin-shell .room-board .is-shooting,
@@ -76,20 +76,12 @@
     min-height: 0;
     padding: 18px 18px 16px;
     overflow: hidden;
-    border: 1px solid var(--mellow-line, var(--line));
+    /* Viền nhuốm màu trạng thái (trống / đang chụp) thay cho dải màu ở mép trên. */
+    border: 1px solid color-mix(in srgb, var(--room-ink) 30%, var(--mellow-line, #e5d9cf));
     border-radius: 14px;
     background: var(--mellow-card, #fffdf9);
     box-shadow: 0 1px 2px rgb(48 40 34 / 6%);
     transition: box-shadow 0.15s ease, transform 0.15s ease;
-  }
-  /* Dải màu trạng thái ở mép trên. */
-  .admin-shell .room-board .room-tile::before {
-    position: absolute;
-    inset: 0 0 auto;
-    height: 4px;
-    background: var(--room-ink);
-    opacity: 0.85;
-    content: "";
   }
   .admin-shell .room-board .room-tile:hover {
     box-shadow: 0 10px 24px rgb(48 40 34 / 10%);

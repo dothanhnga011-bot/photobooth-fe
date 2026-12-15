@@ -325,7 +325,7 @@
     border-radius: 6px;
     background: var(--paper);
     color: var(--ink);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1.4;
   }
@@ -705,7 +705,7 @@
     border-radius: 999px;
     background: var(--cream);
     color: var(--wine);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
   }
   .sb-album .theme-card-meta {
