@@ -812,7 +812,7 @@ test("Hàng chờ in: a Selfbooth print the guest sent waits for the counter; In
   await page.context().addInitScript(() => { window.print = () => { window.__printCalls = (window.__printCalls || 0) + 1; }; });
   queueJobs = [{ _id: "job-sb-1", code: "246810", name: "Lan", branch:"Chi nhánh Nguyễn Trãi", roomName: "Phòng Selfbooth", copies: 1, frameName: "Hoa",
     printSize: "large", sheetCount: 2, status: "pending", spoolStatus: "idle", createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(), image: "/logo-m-384.jpg" }];
+    expiresAt: new Date(Date.now() + 24 * 3600000).toISOString(), image: "/logo-m-384.jpg" }];
   try {
     await mount("staff");
     const nav = page.getByRole("navigation", { name: "Quản lý studio" });
@@ -850,7 +850,7 @@ test("Hàng chờ in: a Selfbooth print the guest sent waits for the counter; In
 test("Hàng chờ in lists every Selfbooth print without a site picker; new prints appear live and the page fits a phone", async () => {
   const makeJob = (branch, id, code) => ({ _id: id, branch, code, roomName: "Selfbooth", copies: 1, frameName: "Hoa", printSize: "large",
     sheetCount: 1, status: "pending", spoolStatus: "idle", createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(), image: "/logo-m-384.jpg" });
+    expiresAt: new Date(Date.now() + 24 * 3600000).toISOString(), image: "/logo-m-384.jpg" });
   queueJobs = [makeJob("Bắc Ninh", "bn-1", "110001"), makeJob("Bắc Giang", "bg-1", "220001")];
   try {
     await mount("admin");
@@ -960,7 +960,7 @@ test("a stopped room can be switched back on or deleted for good", async () => {
   assertClean();
 });
 
-test("orders open on the last 72 hours and explain where older revenue is retained", async () => {
+test("orders open on the last 24 hours and explain where older revenue is retained", async () => {
   await mount();
   const before = requests.length;
   await page
@@ -968,7 +968,7 @@ test("orders open on the last 72 hours and explain where older revenue is retain
     .getByRole("button", { name: "Đơn hàng", exact: true })
     .click();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-  const firstDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(Date.now() - 72 * 3600_000));
+  const firstDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(Date.now() - 24 * 3600_000));
   // Chỉ xét yêu cầu của trang Đơn hàng (trang Tổng hợp cũng đọc đơn, theo ?date=).
   const orders = () => requests.slice(before)
     .filter((entry) => entry.path === "/api/admin/bookings" && entry.search.has("from"));
@@ -978,7 +978,7 @@ test("orders open on the last 72 hours and explain where older revenue is retain
   const first = orders()[0].search;
   assert.equal(first.get("from"), firstDay);
   assert.equal(first.get("to"), today);
-  // Thanh tìm như trang Mã chụp của Selfbooth: ô tìm, ngày (trống = 3 ngày gần nhất), thanh toán, CSV, làm mới, Tạo đơn.
+  // Thanh tìm như trang Mã chụp của Selfbooth: ô tìm, ngày (trống = 24 giờ gần nhất), thanh toán, CSV, làm mới, Tạo đơn.
   assert.equal(await day.inputValue(), "");
   assert.deepEqual([await day.getAttribute("min"), await day.getAttribute("max")], [firstDay, today]);
   assert.equal(await page.getByPlaceholder("Tên, số điện thoại, mã đơn…").count(), 1);

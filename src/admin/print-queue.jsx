@@ -118,7 +118,7 @@ export function PrintQueue({ canOperate = false, canDelete = false }) {
           "Chọn máy in DNP DS820, giấy 8 × 12 inch (driver DNP: (8x12)), hướng Ngang, tỉ lệ 100%, lề Không có, tắt đầu trang / chân trang.",
           "Nhận được ảnh in rồi mới bấm “Đã in”. In hỏng thì bấm “In 20×30” lần nữa (hoặc “In lại” ở tab Đã in).",
         ]}
-        note="Chỉ lệnh in của phòng Selfbooth vào đây. Phòng Photobooth vẫn tự in ở máy RX1 của phòng. Lệnh in tự xoá sau 3 ngày kể từ lúc khách gửi."
+        note="Chỉ lệnh in của phòng Selfbooth vào đây. Phòng Photobooth vẫn tự in ở máy RX1 của phòng. Lệnh in tự xoá sau 24 giờ kể từ lúc khách gửi."
       />
       <div className="admin-toolbar">
         <div className="segmented print-view-tabs" aria-label="Hàng chờ in">
@@ -205,7 +205,7 @@ export function PrintQueue({ canOperate = false, canDelete = false }) {
       {loaded && !jobs.length && (
         <div className="empty-state">
           <Printer />
-          <h3>{pending ? "Không có lệnh in nào đang chờ." : "Chưa in ảnh nào trong 3 ngày qua."}</h3>
+          <h3>{pending ? "Không có lệnh in nào đang chờ." : "Chưa in ảnh nào trong 24 giờ qua."}</h3>
           <p>Khách bấm “Gửi in” trên điện thoại ở phòng Selfbooth, lệnh in sẽ hiện tại đây ngay.</p>
         </div>
       )}

@@ -22,7 +22,7 @@ Vietnamese interface. Desktop reception and camera kiosks; customers scan an alb
 
 - Existing React/Vite frontend and separate Node/MongoDB backend; visual redesign keeps API contracts and role permissions.
 - Receptionists access overview, shooting codes, print queue and active rooms/kiosk setup. Administrative CRUD and financial information remain restricted.
-- Individual images expire `MEDIA_TTL_HOURS` after capture (72 hours on Render); actual expiration and storage measurements drive warnings.
+- Individual images expire `MEDIA_TTL_HOURS` after capture (24 hours; set on Render); actual expiration and storage measurements drive warnings.
 - The album link is the customer's key: album responses carry only photos, ticket code and print details, never the booker's name, phone or payment data.
 - Kiosk photo filters and composition, album downloads, print submission and truthful print confirmation must continue working.
 - Preserve the custom storage-assistant name and user-requested messages.

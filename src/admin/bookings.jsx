@@ -129,12 +129,12 @@ export function BookingsManager({ notify, canSeeMoney, canExport = true, canCanc
   const lastError = useRef("");
   const today = localDate();
   // Include the boundary day of a rolling 72-hour window; the API applies exact expiry.
-  const historyStart = localDate(new Date(Date.now() - 72 * 3600_000));
+  const historyStart = localDate(new Date(Date.now() - 24 * 3600_000));
   const [creating, setCreating] = useState(false);
   const [collecting, setCollecting] = useState(null);
   const [items, setItems] = useState([]);
   const [query, setQuery] = useState("");
-  // Lọc một ngày (đơn chỉ lưu 3 ngày); để trống là cả 3 ngày gần nhất.
+  // Lọc một ngày (đơn chỉ lưu 24 giờ); để trống là cả 24 giờ gần nhất.
   const [date, setDate] = useState("");
   const from = date || historyStart;
   const to = date || today;
@@ -229,7 +229,7 @@ export function BookingsManager({ notify, canSeeMoney, canExport = true, canCanc
       <Button onClick={() => setCreating(true)}><Plus size={18} aria-hidden="true" /> Tạo đơn</Button>
     </div>
     {canOpenKiosk && <QuickKiosk toast={toast} />}
-    <p className="order-limit-note">Lịch sử đơn và ảnh chỉ lưu 3 ngày. Tổng thu chi của các ngày cũ vẫn có trong Thống kê doanh thu.</p>
+    <p className="order-limit-note">Lịch sử đơn và ảnh chỉ lưu 24 giờ. Tổng thu chi của các ngày cũ vẫn có trong Thống kê doanh thu.</p>
     <div className="order-summary" aria-live="polite">
       <span><small>Đơn phù hợp</small><strong>{filtered.length}</strong></span>
       {canSeeMoney && <>
