@@ -37,7 +37,8 @@ export function GuestProjector() {
   const [progress, setProgress] = useState({ done: 0, total: 0, fraction: 0 });
   const [sendError, setSendError] = useState("");
   const [sentIds, setSentIds] = useState(readSent);
-  const [statuses, setStatuses] = useState([]);
+  // Tải lại trang: chưa hỏi được máy chủ thì coi như đang chờ (không thoáng hiện "đã chiếu xong").
+  const [statuses, setStatuses] = useState(() => sentIds.map((id) => ({ id, state: "waiting", ahead: 0 })));
   const itemsRef = useRef(items);
   itemsRef.current = items;
 

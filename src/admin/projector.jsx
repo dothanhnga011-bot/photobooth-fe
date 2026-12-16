@@ -32,8 +32,17 @@ function printQr() {
     img{width:min(80vw,520px);height:auto}h1{font-size:28px;margin:0 0 12px}p{font-size:18px;margin:12px 0 0}</style></head>
     <body><h1>Quét mã để gửi ảnh lên màn hình</h1><img src="${canvas.toDataURL("image/png")}" alt="Mã QR gửi ảnh"><p>Chọn ảnh trong điện thoại, bấm gửi là ảnh hiện lên màn hình của tiệm.</p></body></html>`);
   popup.document.close();
-  popup.onload = () => popup.print();
-  setTimeout(() => popup.print(), 600);
+  // In đúng một lần, khi ảnh QR đã hiện (gọi print() hai lần là bật hộp thoại in hai lần liên tiếp).
+  let printed = false;
+  const go = () => {
+    if (printed || popup.closed) return;
+    printed = true;
+    popup.focus();
+    popup.print();
+  };
+  const image = popup.document.querySelector("img");
+  (image?.decode ? image.decode() : Promise.resolve()).then(go, go);
+  setTimeout(go, 1500);
   return true;
 }
 
