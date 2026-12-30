@@ -11,7 +11,7 @@ Luồng Selfbooth dùng Fujifilm X-T3 / X-S10 / X-S20 vẫn nhận JPEG từ th�
 
 Cơ sở lấy từ vé/lệnh in đã lưu. Các cơ sở cũ khác vẫn có mục riêng; lệnh không có cơ sở hiện **Chưa phân cơ sở**, không tự đoán là Bắc Ninh hay Bắc Giang. Phòng và tài khoản nhân viên cần mang đúng cơ sở trước khi cấp vé mới. Không chuyển cơ sở của các vé cũ trong lần sửa này.
 
-Các tờ in đi qua API giữ nguyên byte PNG/JPEG 2400 × 3600 hoặc 3600 × 2400; không dùng thumbnail để in. Ảnh gốc và chất lượng album giữ nguyên. Lệnh và file in vẫn theo hạn lưu 3 ngày. Gửi lại cùng mã yêu cầu không tạo thêm lệnh hoặc trừ thêm tờ của vé.
+Các tờ in đi qua API giữ nguyên byte PNG/JPEG 2400 × 3600 hoặc 3600 × 2400; không dùng thumbnail để in. Ảnh gốc và chất lượng album giữ nguyên. Lệnh và file in vẫn theo hạn lưu 24 giờ (`MEDIA_TTL_HOURS`). Gửi lại cùng mã yêu cầu không tạo thêm lệnh hoặc trừ thêm tờ của vé.
 
 Luồng PTB tiếp tục in RX1 như trước. Chương trình in tự động bỏ qua khổ `large`, kể cả lệnh cũ đang ở trạng thái `queued` hoặc chương trình cũ yêu cầu nhận tờ DS820.
 

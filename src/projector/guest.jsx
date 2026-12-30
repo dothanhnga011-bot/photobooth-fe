@@ -28,10 +28,22 @@ const saveSent = (ids) => {
 
 let nextKey = 1;
 
+function Preview({ blob }) {
+  const image = useRef(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(blob);
+    image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+  return <img ref={image} alt="Ảnh đã chọn" />;
+}
+
 export function GuestProjector() {
-  const session = useRef(guestSession()).current;
+  const [session] = useState(guestSession);
   const input = useRef(null);
-  const [items, setItems] = useState([]); // { key, status: "preparing" | "ready" | "error", blob, url, error, uploadId, id }
+  const [items, setItems] = useState([]);
+  const preparation = useRef(Promise.resolve());
+  const pending = useRef(new Set());
   const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0, fraction: 0 });
@@ -39,8 +51,7 @@ export function GuestProjector() {
   const [sentIds, setSentIds] = useState(readSent);
   // Tải lại trang: chưa hỏi được máy chủ thì coi như đang chờ (không thoáng hiện "đã chiếu xong").
   const [statuses, setStatuses] = useState(() => sentIds.map((id) => ({ id, state: "waiting", ahead: 0 })));
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  const ready = items.filter((item) => item.status === "ready");
 
   const [texts, setTexts] = useState(readTexts);
   const t = guestText(texts);
@@ -58,72 +69,74 @@ export function GuestProjector() {
     document.title = title;
     return () => { document.title = previous; };
   }, [title]);
-  // Giải phóng ảnh xem trước khi rời trang.
-  useEffect(() => () => itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url)), []);
+  useEffect(() => {
+    const keys = pending.current;
+    return () => keys.clear();
+  }, []);
 
   const patchItem = useCallback((key, patch) =>
     setItems((list) => list.map((item) => (item.key === key ? { ...item, ...patch } : item))), []);
 
-  async function choose(event) {
+  function choose(event) {
     const files = [...(event.target.files || [])];
     event.target.value = "";
     if (!files.length) return;
-    const room = MAX_PHOTOS - itemsRef.current.length;
+    const room = MAX_PHOTOS - items.length;
     setNotice(files.length > room ? t("limitNote", { max: MAX_PHOTOS, count: room }) : "");
     const added = files.slice(0, Math.max(0, room)).map((file) => ({ key: nextKey++, file, status: "preparing", uploadId: newUploadId() }));
     if (!added.length) return;
     setSendError("");
     setItems((list) => [...list, ...added]);
-    // Xử lý lần lượt: mỗi ảnh gốc có thể rất lớn, làm cùng lúc dễ hết bộ nhớ điện thoại.
+    // Chọn thêm khi đang xử lý vẫn chỉ giải mã một ảnh mỗi lần.
     for (const item of added) {
-      try {
-        const { blob } = await preparePhoto(item.file);
-        patchItem(item.key, { status: "ready", blob, url: URL.createObjectURL(blob), file: null });
-      } catch (error) {
-        patchItem(item.key, { status: "error", file: null, error: error instanceof PrepError ? error.message : "Không đọc được ảnh này." });
-      }
+      pending.current.add(item.key);
+      preparation.current = preparation.current.then(async () => {
+        if (!pending.current.delete(item.key)) return;
+        try {
+          const { blob } = await preparePhoto(item.file);
+          patchItem(item.key, { status: "ready", blob, file: null });
+        } catch (error) {
+          patchItem(item.key, { status: "error", file: null, error: error instanceof PrepError ? error.message : "Không đọc được ảnh này." });
+        }
+      });
     }
   }
 
   const remove = (key) => {
-    setItems((list) => {
-      const gone = list.find((item) => item.key === key);
-      if (gone?.url) URL.revokeObjectURL(gone.url);
-      return list.filter((item) => item.key !== key);
-    });
+    pending.current.delete(key);
+    setItems((list) => list.filter((item) => item.key !== key));
     setNotice("");
     setSendError("");
   };
   const clearAll = () => {
-    itemsRef.current.forEach((item) => item.url && URL.revokeObjectURL(item.url));
+    pending.current.clear();
     setItems([]);
     setNotice("");
     setSendError("");
   };
 
   async function send() {
-    if (sending) return;
-    const list = itemsRef.current.filter((item) => item.status === "ready");
-    if (!list.length) return;
+    if (sending || !ready.length) return;
     setSending(true);
     setSendError("");
-    const total = list.length;
-    let done = list.filter((item) => item.id).length;
-    setProgress({ done, total, fraction: 0 });
+    const total = ready.length;
+    const ids = ready.filter((item) => item.id).map((item) => item.id);
+    const unsent = ready.filter((item) => !item.id);
+    let current;
+    setProgress({ done: ids.length, total, fraction: 0 });
     try {
       // Ảnh đã gửi xong ở lần trước (item.id) không gửi lại khi bấm "Thử lại".
-      for (const item of list.filter((entry) => !entry.id)) {
+      for (const item of unsent) {
+        current = item;
         const result = await uploadPhoto(item.blob, {
           session,
           uploadId: item.uploadId,
-          onProgress: (fraction) => setProgress({ done, total, fraction }),
+          onProgress: (fraction) => setProgress({ done: ids.length, total, fraction }),
         });
         patchItem(item.key, { id: result.id });
-        item.id = result.id;
-        done++;
-        setProgress({ done, total, fraction: 0 });
+        ids.push(result.id);
+        setProgress({ done: ids.length, total, fraction: 0 });
       }
-      const ids = itemsRef.current.filter((item) => item.id).map((item) => item.id);
       saveSent(ids);
       setSentIds(ids);
       setStatuses(ids.map((id) => ({ id, state: "waiting", ahead: 0 })));
@@ -131,10 +144,7 @@ export function GuestProjector() {
     } catch (error) {
       setSendError(error.message);
       // Ảnh bị máy chủ từ chối (không phải lỗi mạng) thì đánh dấu để khách bỏ ảnh đó đi.
-      if (error.retry === false) {
-        const bad = list.find((item) => !item.id);
-        if (bad) patchItem(bad.key, { status: "error", error: error.message });
-      }
+      if (error.retry === false && current) patchItem(current.key, { status: "error", error: error.message });
     } finally {
       setSending(false);
     }
@@ -145,24 +155,31 @@ export function GuestProjector() {
     if (!sentIds.length) return undefined;
     let stopped = false;
     let timer;
-    const controller = new AbortController();
+    let controller;
     const poll = async () => {
-      if (stopped) return;
-      if (!document.hidden) {
-        try {
-          const photos = await fetchStatus(sentIds, session, controller.signal);
-          if (!stopped) setStatuses(photos);
-        } catch { /* mất mạng: giữ trạng thái cũ, lần sau hỏi lại */ }
+      if (stopped || document.hidden || controller) return;
+      controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const photos = await fetchStatus(sentIds, session, controller.signal);
+        if (!stopped) {
+          setStatuses(photos);
+          stopped = summarize(photos).phase === "done";
+        }
+      } catch { /* mất mạng: giữ trạng thái cũ, lần sau hỏi lại */ }
+      finally {
+        clearTimeout(timeout);
+        controller = null;
       }
-      if (!stopped) timer = setTimeout(poll, 2000);
+      if (!stopped && !document.hidden) timer = setTimeout(poll, 2000);
     };
     poll();
-    const wake = () => { if (!document.hidden) { clearTimeout(timer); poll(); } };
+    const wake = () => { clearTimeout(timer); poll(); };
     document.addEventListener("visibilitychange", wake);
     return () => {
       stopped = true;
       clearTimeout(timer);
-      controller.abort();
+      controller?.abort();
       document.removeEventListener("visibilitychange", wake);
     };
   }, [sentIds, session]);
@@ -174,7 +191,6 @@ export function GuestProjector() {
     setSendError("");
   }
 
-  const ready = items.filter((item) => item.status === "ready");
   const preparing = items.some((item) => item.status === "preparing");
   const percent = progress.total ? Math.round(((progress.done + progress.fraction) / progress.total) * 100) : 0;
 
@@ -208,7 +224,7 @@ export function GuestProjector() {
                 <ul className="pg-grid" aria-label="Ảnh đã chọn">
                   {items.map((item) => (
                     <li key={item.key} className={`pg-thumb pg-${item.status}`}>
-                      {item.status === "ready" && <img src={item.url} alt="Ảnh đã chọn" />}
+                      {item.status === "ready" && <Preview blob={item.blob} />}
                       {item.status === "preparing" && <span className="pg-spin" role="status" aria-label="Đang xử lý ảnh" />}
                       {item.status === "error" && <span className="pg-thumb-error">{item.error}</span>}
                       {!sending && (

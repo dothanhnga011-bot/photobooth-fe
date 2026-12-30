@@ -73,8 +73,9 @@ const randomHex = (bytes) => {
   return [...data].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 export const newUploadId = () => `u${randomHex(12)}`;
-export function guestSession(storage = globalThis.sessionStorage) {
+export function guestSession(storage) {
   try {
+    storage ??= globalThis.sessionStorage;
     let id = storage.getItem("projector-session");
     if (!/^[a-f0-9]{16,64}$/.test(id || "")) {
       id = randomHex(16);
