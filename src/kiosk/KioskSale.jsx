@@ -104,15 +104,17 @@ export function KioskCode({ code, setCode, onSubmit, onBack, busy, error, device
             </button>
           )}
         </div>
-        <Button type="submit" disabled={busy || !device || !cameraReady || code.length !== 6}>
-          {busy ? "Đang kiểm tra…" : t("code.submit")} <PiArrowRightBold aria-hidden="true" />
-        </Button>
+        {/* Quay lại nhỏ, nằm cùng hàng ngay cạnh nút Xác nhận mã (trước đây ở cuối màn, tách riêng).
+            Button không có type mặc định: trong form phải ghi type="button" kẻo bấm Quay lại lại gửi mã. */}
+        <div className="code-actions">
+          <Button type="button" className="outline code-back" disabled={busy} onClick={onBack}>
+            <PiArrowLeftBold aria-hidden="true" /> Quay lại
+          </Button>
+          <Button type="submit" className="code-submit" disabled={busy || !device || !cameraReady || code.length !== 6}>
+            {busy ? "Đang kiểm tra…" : t("code.submit")} <PiArrowRightBold aria-hidden="true" />
+          </Button>
+        </div>
       </form>
-      <footer className="flow-foot">
-        <Button className="outline" disabled={busy} onClick={onBack}>
-          <PiArrowLeftBold aria-hidden="true" /> Quay lại
-        </Button>
-      </footer>
     </section>
   );
 }

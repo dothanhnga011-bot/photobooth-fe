@@ -200,12 +200,18 @@
     background: #e3d8c8;
     color: #82715f;
   }
-  :root[data-kiosk-theme="classic"] .code-screen.is-selfbooth .flow-foot .button {
-    border-color: transparent;
+  /* Quay lại nhỏ cạnh Xác nhận mã (cùng hàng trong thẻ): khoảng cách lên đầu hàng, không lên từng nút. */
+  :root[data-kiosk-theme="classic"] .code-screen.is-selfbooth .code-card .code-actions {
+    margin-top: 12px;
+  }
+  :root[data-kiosk-theme="classic"] .code-screen.is-selfbooth .code-card .code-actions .button {
+    margin-top: 0;
+  }
+  :root[data-kiosk-theme="classic"] .code-screen.is-selfbooth .code-card .code-actions .code-back {
+    border-color: #dfd2bd;
     background: transparent;
     color: var(--mellow-muted);
-    padding-inline: 0;
-    min-height: 44px;
+    font-size: 16px;
   }
 
   /* Bố cục (không đổi màu) dùng cả khi tắt giao diện cổ điển: màn ngang chia đôi, màn thấp / hẹp gọn lại. */
@@ -239,12 +245,8 @@
       margin: 0;
       align-self: center;
     }
-    .code-screen.is-selfbooth :is(.error-box, .soft-note, .flow-foot) {
+    .code-screen.is-selfbooth :is(.error-box, .soft-note) {
       grid-column: 1;
-    }
-    .code-screen.is-selfbooth .flow-foot {
-      margin-top: 0;
-      justify-content: start;
     }
   }
   @media (max-height: 700px) and (min-width: 1000px) and (orientation: landscape) {
@@ -252,6 +254,7 @@
     .code-screen.is-selfbooth .flow-head { gap: 14px; }
     .code-screen.is-selfbooth .code-card { gap: 8px; padding: 28px 32px; }
     .code-screen.is-selfbooth .code-card .button { min-height: 48px; margin-top: 6px; }
+    .code-screen.is-selfbooth .code-card .code-actions .button { margin-top: 0; }
     .code-screen.is-selfbooth .voucher-keypad { gap: 8px; }
   }
   @media (max-width: 600px) {

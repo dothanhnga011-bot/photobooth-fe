@@ -202,13 +202,22 @@ test("pay choice: the two methods are full-width cards stacked on top of each ot
   footOk(m, 1);
 });
 
-test("code entry: a big code box and keypad", async () => {
-  const m = await portrait("code", { key: ".voucher-keypad button", box: "#kiosk-code", foot: FOOT });
+// Nhập mã: Quay lại (nhỏ) nằm cùng hàng ngay cạnh Xác nhận mã, nằm trong thẻ — không còn chân trang riêng.
+const CODE_ACTIONS = ".code-actions .button";
+const codeActionsOk = (m) => {
+  footOk({ foot: m.foot }, 2);
+  assert.equal(m.back.count, 1);
+  assert.equal(m.submit.count, 1);
+  assert.ok(m.back.minWidth < m.submit.minWidth, `Quay lại (${m.back.minWidth} px) phải nhỏ hơn Xác nhận mã (${m.submit.minWidth} px)`);
+};
+
+test("code entry: a big code box and keypad, Quay lại small next to Xác nhận mã", async () => {
+  const m = await portrait("code", { key: ".voucher-keypad button", box: "#kiosk-code", foot: CODE_ACTIONS, back: ".code-back", submit: ".code-submit" });
   assert.equal(m.pageScrolls, false);
   assert.equal(m.key.count, 12);
   assert.ok(m.key.minHeight >= 96 && m.key.minWidth >= 200, JSON.stringify(m.key));
   assert.ok(m.box.minHeight >= 96, `ô mã cao ${m.box.minHeight} px`);
-  footOk(m, 1);
+  codeActionsOk(m);
 });
 
 test("sheet type: two big cards per row, back / code / next on one row", async () => {
@@ -241,12 +250,12 @@ test("selfbooth (Selfbooth) room: plain Mellow idle screen, no gold border", asy
 });
 
 test("selfbooth (Selfbooth) room: plain Mellow code card, big keypad", async () => {
-  const m = await portrait("selfbooth-code", { key: ".voucher-keypad button", box: "#kiosk-code", foot: FOOT });
+  const m = await portrait("selfbooth-code", { key: ".voucher-keypad button", box: "#kiosk-code", foot: CODE_ACTIONS, back: ".code-back", submit: ".code-submit" });
   assert.equal(m.pageScrolls, false);
   assert.equal(m.key.count, 12);
   assert.ok(m.key.minHeight >= 96 && m.key.minWidth >= 200, JSON.stringify(m.key));
   assert.ok(m.box.minHeight >= 96, `ô mã cao ${m.box.minHeight} px`);
-  footOk(m, 1);
+  codeActionsOk(m);
   const wide = await portrait("selfbooth-code", { key: ".voucher-keypad button" }, { width: 1920, height: 1080 });
   assert.equal(wide.pageScrolls, false);
 });

@@ -119,6 +119,26 @@
     min-height: 58px;
     font-size: 22px;
   }
+  /* Quay lại (nhỏ) + Xác nhận mã (to) cùng một hàng: nút Xác nhận mã lấy hết chỗ còn lại. */
+  .code-card .code-actions {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  .code-card .code-actions .button {
+    width: auto;
+    margin-top: 0;
+  }
+  .code-card .code-actions .code-submit {
+    flex: 1 1 auto;
+  }
+  .code-card .code-actions .code-back {
+    flex: 0 0 auto;
+    gap: 8px;
+    padding-inline: 18px;
+    font-size: 17px;
+  }
   .code-screen .soft-note {
     width: min(600px, 100%);
     margin: 0 auto;
